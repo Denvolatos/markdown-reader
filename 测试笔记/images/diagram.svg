@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 180" width="360" height="180">
+  <rect width="360" height="180" rx="12" fill="#f6f8fc" stroke="#d8e0ee" />
+  <line x1="60" y1="140" x2="290" y2="140" stroke="#85858c" stroke-width="2" />
+  <line x1="60" y1="140" x2="60" y2="25" stroke="#85858c" stroke-width="2" />
+  <line x1="60" y1="140" x2="210" y2="55" stroke="#2f6fea" stroke-width="3" />
+  <line x1="60" y1="140" x2="175" y2="95" stroke="#4a7a2c" stroke-width="2.5" stroke-dasharray="5 4" />
+  <path d="M 135 140 A 75 75 0 0 0 124 106" fill="none" stroke="#2f6fea" stroke-width="2" />
+  <text x="144" y="128" font-family="-apple-system, sans-serif" font-size="14" fill="#2f6fea">θ</text>
+  <text x="218" y="54" font-family="-apple-system, sans-serif" font-size="13" fill="#1d1d1f">R(θ) v</text>
+  <text x="184" y="98" font-family="-apple-system, sans-serif" font-size="13" fill="#4a7a2c">v</text>
+  <text x="295" y="144" font-family="-apple-system, sans-serif" font-size="12" fill="#85858c">x</text>
+  <text x="55" y="19" font-family="-apple-system, sans-serif" font-size="12" fill="#85858c">y</text>
+</svg>

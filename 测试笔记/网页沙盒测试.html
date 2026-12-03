@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>网页沙盒测试</title>
+  <style>
+    body {
+      font-family: -apple-system, "PingFang SC", sans-serif;
+      margin: 28px;
+      color: #1d1d1f;
+      line-height: 1.7;
+    }
+    .card {
+      background: #f5f7fb;
+      border-radius: 12px;
+      padding: 16px 20px;
+      border: 1px solid #dfe5f0;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>网页沙盒安全浏览测试</h1>
+    <p>这个页面放进了严格无脚本权限的 <code>&lt;iframe sandbox=""&gt;</code> 中。</p>
+    <p id="status">如果下面的脚本没被执行，这段原始文字就会原样保留。</p>
+  </div>
+  <script>
+    document.title = "XSS_EXECUTED";
+    document.body.innerHTML = "<h1 style='color:red'>SCRIPT_EXECUTED</h1>";
+  </script>
+</body>
+</html>
