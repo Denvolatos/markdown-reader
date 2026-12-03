@@ -2,7 +2,7 @@ import { Store } from "@tauri-apps/plugin-store";
 import { AppSettings, PersistedWorkspace } from "../types";
 
 const STORE_FILE = "settings.json";
-const MAX_RECENT_FILES = 10;
+const MAX_RECENT_FILES = 20;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: "light",
@@ -11,9 +11,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   bodyFont: "pingfang",
   codeFont: "sf-mono",
   contentWidth: "medium",
+  lineHeight: "normal",
   defaultView: "preview",
   showLineNumbers: true,
   wikiClickMode: "current",
+  syncScroll: false,
+  showProperties: true,
+  wrapLines: true,
+  tabSize: 2,
+  autoSave: false,
+  recentLimit: 10,
   autoRefresh: true,
   restoreOnLaunch: true,
   doubleClickBehavior: "new_pane",
@@ -56,6 +63,8 @@ export async function loadPersistedState(): Promise<PersistedState> {
       ...(rawSettings ?? {}),
     };
     merged.defaultFontSize = clampFontSize(merged.defaultFontSize);
+    if (![5, 10, 20].includes(merged.recentLimit)) merged.recentLimit = 10;
+    if (merged.tabSize !== 2 && merged.tabSize !== 4) merged.tabSize = 2;
 
     const recentFiles = Array.isArray(rawRecent)
       ? rawRecent

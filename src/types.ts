@@ -12,12 +12,16 @@ export type ContentWidth = "medium" | "full";
 export type DefaultViewMode = "preview" | "source";
 export type WikiClickMode = "current" | "new_pane";
 export type DoubleClickBehavior = "new_pane" | "replace_pane" | "new_window";
+export type LineHeightMode = "compact" | "normal" | "loose";
+export type TabSize = 2 | 4;
 export type SettingsSectionId =
   | "look"
   | "read"
   | "file"
+  | "edit"
   | "type"
   | "key"
+  | "adv"
   | "about";
 
 export interface AppSettings {
@@ -27,9 +31,16 @@ export interface AppSettings {
   bodyFont: BodyFont;
   codeFont: CodeFont;
   contentWidth: ContentWidth;
+  lineHeight: LineHeightMode;
   defaultView: DefaultViewMode;
   showLineNumbers: boolean;
   wikiClickMode: WikiClickMode;
+  syncScroll: boolean;
+  showProperties: boolean;
+  wrapLines: boolean;
+  tabSize: TabSize;
+  autoSave: boolean;
+  recentLimit: number;
   autoRefresh: boolean;
   restoreOnLaunch: boolean;
   doubleClickBehavior: DoubleClickBehavior;

@@ -29,6 +29,9 @@ interface PaneCardProps {
   style?: CSSProperties;
   mockFile: MockFile | null;
   showLineNumbers: boolean;
+  showProperties: boolean;
+  wrapLines: boolean;
+  tabSize: number;
   autoRefresh: boolean;
   wikiClickMode: WikiClickMode;
   dropZone: "here" | "new" | null;
@@ -252,6 +255,9 @@ export function PaneCard({
   style,
   mockFile,
   showLineNumbers,
+  showProperties,
+  wrapLines,
+  tabSize,
   autoRefresh,
   wikiClickMode,
   dropZone,
@@ -670,18 +676,21 @@ export function PaneCard({
                 const start = target.selectionStart;
                 const end = target.selectionEnd;
                 const cur = target.value;
-                const nextVal = `${cur.slice(0, start)}  ${cur.slice(end)}`;
+                const indent = " ".repeat(tabSize);
+                const nextVal = `${cur.slice(0, start)}${indent}${cur.slice(end)}`;
                 onChangeDraft(pane.id, nextVal);
                 window.requestAnimationFrame(() => {
-                  target.selectionStart = target.selectionEnd = start + 2;
+                  target.selectionStart = target.selectionEnd =
+                    start + tabSize;
                 });
               }
             }}
             spellCheck={false}
+            wrap={wrapLines ? "soft" : "off"}
             autoFocus
           />
         ) : effectiveMode === "source" && sourceText !== undefined ? (
-          <pre className="src">
+          <pre className={`src${wrapLines ? "" : " nowrap"}`}>
             {sourceText.split("\n").map((line, idx) => (
               <div key={idx}>
                 {showLineNumbers && <span className="ln">{idx + 1}</span>}
@@ -745,7 +754,7 @@ export function PaneCard({
             </div>
           ) : (
             <div className="md" ref={mdRef} onClick={handlePreviewClick}>
-              {realDoc.properties.length > 0 && (
+              {showProperties && realDoc.properties.length > 0 && (
                 <div className="frontmatter-bar">
                   {realDoc.properties.map((prop) => (
                     <span key={prop.key} className="fm-item">

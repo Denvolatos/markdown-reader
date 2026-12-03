@@ -114,6 +114,12 @@ function extractPaneSnippet(pane: PaneState): string {
   return cleaned.length > 90 ? `${cleaned.slice(0, 90)}…` : cleaned;
 }
 
+const LINE_HEIGHT_CSS: Record<AppSettings["lineHeight"], string> = {
+  compact: "1.6",
+  normal: "1.8",
+  loose: "2.1",
+};
+
 const BODY_FONT_CSS: Record<BodyFont, string> = {
   pingfang: '-apple-system, "PingFang SC", "Helvetica Neue", sans-serif',
   songti: '"Songti SC", "STSong", SimSun, serif',
@@ -165,7 +171,7 @@ export function App() {
   const [fontSize, setFontSize] = useState<number>(
     DEFAULT_SETTINGS.defaultFontSize,
   );
-  const [, setRecentFiles] = useState<string[]>([]);
+  const [recentFiles, setRecentFiles] = useState<string[]>([]);
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
@@ -345,12 +351,18 @@ export function App() {
     setRecentFiles((prev) => {
       const next = [filePath, ...prev.filter((p) => p !== filePath)].slice(
         0,
-        10,
+        settingsRef.current.recentLimit,
       );
       void saveRecentFiles(next);
       void invoke("update_recent_menu", { paths: next }).catch(() => {});
       return next;
     });
+  }, []);
+
+  const clearRecentFiles = useCallback(() => {
+    setRecentFiles([]);
+    void saveRecentFiles([]);
+    void invoke("update_recent_menu", { paths: [] }).catch(() => {});
   }, []);
 
   const confirmUnsaved = useCallback(
@@ -374,7 +386,10 @@ export function App() {
   }, []);
 
   const savePaneEdit = useCallback(
-    async (paneId: string): Promise<boolean> => {
+    async (
+      paneId: string,
+      opts?: { silent?: boolean },
+    ): Promise<boolean> => {
       const target = panesRef.current.find((p) => p.id === paneId);
       if (!target || !target.doc || target.mode !== "edit") {
         return false;
@@ -458,7 +473,7 @@ export function App() {
 
         panesRef.current = nextPanes;
         setPanes(nextPanes);
-        showToast("已保存");
+        if (!opts?.silent) showToast("已保存");
         return true;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -532,6 +547,45 @@ export function App() {
     },
     [],
   );
+
+  // 自动保存：编辑中停止输入 1.5 秒后静默保存（有外部冲突时不自动保存）
+  useEffect(() => {
+    if (!settings.autoSave) return;
+    const dirty = panes.filter(
+      (p) =>
+        p.mode === "edit" &&
+        p.doc &&
+        p.draftContent != null &&
+        p.draftContent !== p.doc.content &&
+        p.externalConflictContent == null,
+    );
+    if (dirty.length === 0) return;
+    const timer = window.setTimeout(() => {
+      dirty.forEach((p) => void savePaneEdit(p.id, { silent: true }));
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [panes, settings.autoSave, savePaneEdit]);
+
+  // 同步滚动：同一文件开在多栏时，按滚动比例带动其他栏
+  const syncLockRef = useRef<Set<string>>(new Set());
+  const syncScrollFrom = useCallback((pid: string, ratio: number) => {
+    if (!settingsRef.current.syncScroll) return;
+    if (syncLockRef.current.has(pid)) return;
+    const path = panesRef.current.find((p) => p.id === pid)?.doc?.path;
+    if (!path) return;
+    for (const p of panesRef.current) {
+      if (p.id === pid || p.doc?.path !== path) continue;
+      const body = document.querySelector<HTMLElement>(
+        `[data-pane-id="${p.id}"] .pane-body`,
+      );
+      if (!body) continue;
+      const max = body.scrollHeight - body.clientHeight;
+      if (max <= 0) continue;
+      syncLockRef.current.add(p.id);
+      body.scrollTop = ratio * max;
+      window.setTimeout(() => syncLockRef.current.delete(p.id), 80);
+    }
+  }, []);
 
   const resolveConflict = useCallback(
     async (paneId: string, choice: "external" | "keep") => {
@@ -1092,6 +1146,15 @@ export function App() {
     }
     settingsRef.current = next;
     setSettings(next);
+    if (patch.recentLimit !== undefined) {
+      setRecentFiles((prev) => {
+        if (prev.length <= next.recentLimit) return prev;
+        const trimmed = prev.slice(0, next.recentLimit);
+        void saveRecentFiles(trimmed);
+        void invoke("update_recent_menu", { paths: trimmed }).catch(() => {});
+        return trimmed;
+      });
+    }
   }, []);
 
   const resolvedTheme = resolveTheme(settings.theme, systemDark);
@@ -2614,9 +2677,7 @@ export function App() {
           if (activePane) void closePane(activePane.id);
           break;
         case "recent:clear":
-          setRecentFiles([]);
-          void saveRecentFiles([]);
-          void invoke("update_recent_menu", { paths: [] }).catch(() => {});
+          clearRecentFiles();
           showToast("已清除最近打开记录");
           break;
         case "edit:toggle":
@@ -3643,7 +3704,7 @@ export function App() {
 
   const titleFolderName =
     folderIndex?.rootName ??
-    (activeRealDoc ? activeRealDoc.folderName : "课程笔记");
+    (activeRealDoc ? activeRealDoc.folderName : "Markdown 阅读器");
   const titleFileName = activeRealDoc ? activeRealDoc.name : activeMockName;
 
   const renderPaneCard = (pane: PaneState, flexStyle: CSSProperties) => {
@@ -3670,6 +3731,9 @@ export function App() {
           pane.mockFileName ? (MOCK_FILES[pane.mockFileName] ?? null) : null
         }
         showLineNumbers={settings.showLineNumbers}
+        showProperties={settings.showProperties}
+        wrapLines={settings.wrapLines}
+        tabSize={settings.tabSize}
         autoRefresh={settings.autoRefresh}
         wikiClickMode={settings.wikiClickMode}
         dropZone={paneDropZone}
@@ -3687,6 +3751,7 @@ export function App() {
         }
         onScrollRatioChange={(pid, ratio) => {
           scrollRatiosRef.current[pid] = ratio;
+          syncScrollFrom(pid, ratio);
         }}
         onChangeMode={(pid, mode) => void setPaneMode(pid, mode)}
         onChangeDraft={handleChangeDraft}
@@ -3728,6 +3793,8 @@ export function App() {
     "--font-body": BODY_FONT_CSS[settings.bodyFont],
     "--font-code": CODE_FONT_CSS[settings.codeFont],
     "--md-max-width": settings.contentWidth === "full" ? "100%" : "760px",
+    "--md-line-height": LINE_HEIGHT_CSS[settings.lineHeight],
+    "--tab-size": String(settings.tabSize),
   } as CSSProperties;
 
   return (
@@ -3948,6 +4015,11 @@ export function App() {
         onUpdateSettings={updateSettings}
         onClose={() => setSettingsOpen(false)}
         onShowToast={showToast}
+        recentCount={recentFiles.length}
+        onClearRecent={() => {
+          clearRecentFiles();
+          showToast("已清除最近打开记录");
+        }}
       />
 
       <QuickOpenModal
