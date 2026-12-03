@@ -20,7 +20,7 @@
 
 ## 🚀 安装与从旧版本升级
 
-1. 打开打包生成的安装包：[Markdown 阅读器_0.5.0_aarch64.dmg](file:///Users/denvolatos/Developer/markdown-reader/src-tauri/target/release/bundle/dmg/Markdown%20%E9%98%85%E8%AF%BB%E5%99%A8_0.5.0_aarch64.dmg)。
+1. 打开安装包 `Markdown 阅读器_0.5.0_aarch64.dmg`（自己编译时在 `src-tauri/target/release/bundle/dmg/` 下）。
 2. 把镜像里的 **Markdown 阅读器.app** 拖进 **应用程序（Applications）** 文件夹（如果之前装过 v0.1，直接选择「替换」即可，你的偏好设置会自动保留）。
 3. 本软件未做付费 Apple 公证签名。如果是首次在某台 Mac 上运行，双击提示"无法验证开发者"时：点 **好**，打开 **系统设置 → 隐私与安全性**，滑到下面点击 **仍要打开** 并输入开机密码放行，之后即可正常打开。
 
