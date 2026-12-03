@@ -118,7 +118,11 @@ pub fn build_app_menu<R: Runtime>(
         .item(&save_item)
         .separator()
         .item(&file_close_pane)
-        .item(&PredefinedMenuItem::close_window(app, Some("关闭窗口"))?)
+        .item(
+            &MenuItemBuilder::with_id("window:close", "关闭窗口")
+                .accelerator("Shift+CmdOrCtrl+W")
+                .build(app)?,
+        )
         .build()?;
 
     // 3. 编辑菜单
@@ -267,7 +271,7 @@ pub fn build_app_menu<R: Runtime>(
         .item(&PredefinedMenuItem::minimize(app, Some("最小化"))?)
         .item(&PredefinedMenuItem::maximize(app, Some("缩放"))?)
         .separator()
-        .item(&PredefinedMenuItem::close_window(app, Some("关闭窗口"))?)
+        .item(&MenuItemBuilder::with_id("window:close", "关闭窗口").build(app)?)
         .build()?;
 
     #[cfg(target_os = "macos")]
@@ -502,6 +506,11 @@ pub fn emit_menu_action<R: Runtime>(app: &AppHandle<R>, action_id: &str) {
         .find(|w| w.is_focused().unwrap_or(false))
         .or_else(|| windows.get("main"));
     if let Some(win) = target {
+        if action_id == "window:close" {
+            // 走正常的关闭流程，前端的「未保存提醒」仍会生效
+            let _ = win.close();
+            return;
+        }
         let _ = app.emit_to(win.label(), "menu-action", action_id.to_string());
     }
 }

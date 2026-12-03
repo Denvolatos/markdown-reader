@@ -1,4 +1,5 @@
 mod menu;
+mod system;
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -499,7 +500,11 @@ pub fn run() {
             force_close_window,
             set_liquid_glass,
             menu::sync_menu_state,
-            menu::update_recent_menu
+            menu::update_recent_menu,
+            system::default_app_status,
+            system::set_as_default_app,
+            system::system_info,
+            system::reveal_settings_file
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
