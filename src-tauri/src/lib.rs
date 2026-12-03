@@ -108,11 +108,6 @@ fn set_liquid_glass(
 }
 
 #[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
-
-#[tauri::command]
 fn take_opened_files(state: State<'_, OpenedFilesState>) -> Vec<String> {
     state.ready.store(true, Ordering::SeqCst);
     let mut guard = state.pending.lock().expect("opened files mutex poisoned");
@@ -491,7 +486,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            greet,
             take_opened_files,
             detach_pane_to_window,
             take_detached_init,

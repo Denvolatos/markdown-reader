@@ -145,7 +145,7 @@ function createInitialPane(): PaneState {
   return {
     id: "pane-1",
     doc: null,
-    mockFileName: "MSMS-L03 旋转矩阵.md",
+    mockFileName: null,
     mode: "preview",
     scrollRatio: 0,
     pendingHeading: null,
@@ -964,7 +964,7 @@ export function App() {
                 return {
                   id,
                   doc: null,
-                  mockFileName: saved.mockFileName ?? null,
+                  mockFileName: null,
                   mode: safeMockMode,
                   scrollRatio: saved.scrollRatio || 0,
                   pendingHeading: null,

@@ -105,9 +105,9 @@ export function Sidebar({
         <div className="side-head">
           <span
             className="side-title"
-            title={folderIndex ? folderIndex.rootPath : "示例课程笔记"}
+            title={folderIndex ? folderIndex.rootPath : "还没有打开文件夹"}
           >
-            📁 {folderIndex ? folderIndex.rootName : "课程笔记"}
+            📁 {folderIndex ? folderIndex.rootName : "文件列表"}
           </span>
           <span
             className="chg"
@@ -119,7 +119,7 @@ export function Sidebar({
               if (e.key === "Enter" || e.key === " ") onChangeFolderClick();
             }}
           >
-            更换
+            {folderIndex ? "更换" : "打开"}
           </span>
         </div>
 
@@ -134,6 +134,12 @@ export function Sidebar({
                 可点上方「更换」选择其他文件夹
               </div>
             )
+          ) : tree.length === 0 ? (
+            <div className="tree-empty">
+              还没有打开文件夹
+              <br />
+              点上方「打开」或按 ⇧⌘O 选择一个笔记文件夹
+            </div>
           ) : (
             tree.map((group) => {
               const isCollapsed = !!collapsed[group.folder];
