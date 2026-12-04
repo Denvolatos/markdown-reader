@@ -89,6 +89,33 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* 照 Mac 原生软件：界面文字默认不能选，只有内容区和输入框可以 */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+.md,
+.src,
+.frontmatter-bar,
+textarea,
+input[type="text"],
+input[type="search"],
+input:not([type]),
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: auto;
+}
+
+.md button,
+.md input[type="checkbox"],
+.md .code-header {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* ========== 主窗口 ========== */
 .window {
   min-width: 0;
@@ -850,8 +877,16 @@ body.reordering * {
 
 .md li.task-list-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 0 8px;
+}
+
+/* 子任务另起一行、缩进，而不是挤在父项右边 */
+.md li.task-list-item > ul,
+.md li.task-list-item > ol {
+  flex-basis: 100%;
+  padding-left: 1.4em;
 }
 
 .md .task-checkbox {
