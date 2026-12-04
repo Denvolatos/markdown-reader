@@ -8,6 +8,7 @@ import {
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useFileWatcher } from "../hooks/useFileWatcher";
 import { slugifyHeading } from "../markdown/pathUtils";
+import { lineEndOffset } from "../markdown/taskList";
 import {
   MockFile,
   PaneMode,
@@ -62,6 +63,7 @@ interface PaneCardProps {
   ) => void;
   onWatchedUpdate: (paneId: string, newContent: string) => void | Promise<void>;
   onWatchedDelete: (paneId: string) => void;
+  onToggleTask: (paneId: string, line: number, checked: boolean) => void;
   onInternalDragOver: (
     e: React.DragEvent<HTMLElement>,
     paneId: string,
@@ -242,6 +244,29 @@ function renderMockPreview(
   }
 }
 
+/** 用一个隐藏的同款排版的 div，量出一段文字在编辑框里占多高（含自动换行） */
+function measureTextHeight(ta: HTMLTextAreaElement, text: string): number {
+  const cs = window.getComputedStyle(ta);
+  const div = document.createElement("div");
+  const copy = [
+    "fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing",
+    "paddingTop", "paddingLeft", "paddingRight", "tabSize", "boxSizing",
+  ] as const;
+  for (const k of copy) div.style[k] = cs[k];
+  div.style.position = "absolute";
+  div.style.visibility = "hidden";
+  div.style.left = "-9999px";
+  div.style.top = "0";
+  div.style.width = `${ta.clientWidth}px`;
+  div.style.whiteSpace = ta.getAttribute("wrap") === "off" ? "pre" : "pre-wrap";
+  div.style.overflowWrap = "break-word";
+  div.textContent = text + "\u200b";
+  document.body.appendChild(div);
+  const h = div.scrollHeight;
+  div.remove();
+  return h;
+}
+
 export function PaneCard({
   pane,
   isActive,
@@ -279,6 +304,7 @@ export function PaneCard({
   onOpenWikiTarget,
   onWatchedUpdate,
   onWatchedDelete,
+  onToggleTask,
   onInternalDragOver,
   onInternalDragLeave,
   onInternalDrop,
@@ -287,6 +313,9 @@ export function PaneCard({
   const realDoc = pane.doc;
   const mockFileName = pane.mockFileName;
   const mdRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  /** 双击预览后要把光标放到的源文件行号（进入编辑模式后用掉） */
+  const pendingCaretLineRef = useRef<number | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const scrollRatioRef = useRef<number>(pane.scrollRatio || 0);
   const initialScrollPendingRef = useRef<number | null>(
@@ -410,8 +439,32 @@ export function PaneCard({
     onScrollRatioChange(pane.id, ratio);
   };
 
+  // 双击预览里的某一块：进入编辑模式，光标停在那一行末尾（和 VS Code 预览双击一样）
+  const handlePreviewDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("a, input, button, .code-header")) return;
+    const block = target.closest<HTMLElement>("[data-source-line]");
+    const line = block ? Number(block.dataset.sourceLine) : NaN;
+    if (!Number.isInteger(line) || !canEdit) return;
+    pendingCaretLineRef.current = line;
+    window.getSelection()?.removeAllRanges();
+    onChangeMode(pane.id, "edit");
+  };
+
   const handlePreviewClick = async (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
+
+    // 任务方框：先撤回浏览器自己的勾选，等文件真的存好后再按新内容显示
+    const taskBox = target.closest<HTMLInputElement>(
+      "input.task-checkbox[data-task-line]",
+    );
+    if (taskBox) {
+      const nextChecked = taskBox.checked;
+      e.preventDefault();
+      const line = Number(taskBox.dataset.taskLine);
+      if (Number.isInteger(line)) onToggleTask(pane.id, line, nextChecked);
+      return;
+    }
 
     const copyBtn = target.closest<HTMLButtonElement>("[data-copy-code]");
     if (copyBtn) {
@@ -492,6 +545,21 @@ export function PaneCard({
       : !canEdit && pane.mode !== "preview"
         ? "preview"
         : pane.mode;
+
+  // 双击预览进入编辑后：光标放到那一行末尾，并把它滚到编辑框上方三分之一处
+  useEffect(() => {
+    const line = pendingCaretLineRef.current;
+    const ta = editorRef.current;
+    if (effectiveMode !== "edit" || line == null || !ta) return;
+    pendingCaretLineRef.current = null;
+    const caret = lineEndOffset(ta.value, line);
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(caret, caret);
+    ta.scrollTop = Math.max(
+      0,
+      measureTextHeight(ta, ta.value.slice(0, caret)) - ta.clientHeight / 3,
+    );
+  }, [effectiveMode]);
 
   return (
     <section
@@ -666,6 +734,7 @@ export function PaneCard({
           </div>
         ) : effectiveMode === "edit" && realDoc && canEdit ? (
           <textarea
+            ref={editorRef}
             className="editor"
             value={pane.draftContent ?? realDoc.content}
             onChange={(e) => onChangeDraft(pane.id, e.target.value)}
@@ -753,7 +822,12 @@ export function PaneCard({
               <div dangerouslySetInnerHTML={{ __html: realDoc.renderedHtml }} />
             </div>
           ) : (
-            <div className="md" ref={mdRef} onClick={handlePreviewClick}>
+            <div
+              className="md"
+              ref={mdRef}
+              onClick={handlePreviewClick}
+              onDoubleClick={handlePreviewDoubleClick}
+            >
               {showProperties && realDoc.properties.length > 0 && (
                 <div className="frontmatter-bar">
                   {realDoc.properties.map((prop) => (

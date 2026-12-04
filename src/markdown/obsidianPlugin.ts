@@ -6,6 +6,8 @@ export interface ObsidianPluginOptions {
   existingWikiMap: Record<string, string>;
   embeddedImageMap: Record<string, string>;
   convertPathToSrc: (absPath: string) => string;
+  /** 正文前被 frontmatter 占掉的行数，用来把任务项换算成整个文件里的行号 */
+  lineOffset?: number;
 }
 
 interface CalloutMeta {
@@ -259,7 +261,7 @@ export function obsidianPlugin(
     }
   });
 
-  // 4. 只读任务列表：- [ ] / - [x]
+  // 4. 任务列表：- [ ] / - [x]，带上源文件行号，点击后由界面写回文件
   md.core.ruler.after("inline", "obsidian_task_lists", (state) => {
     const tokens = state.tokens;
     for (let i = 2; i < tokens.length; i++) {
@@ -285,10 +287,11 @@ export function obsidianPlugin(
         firstChild.content = firstChild.content.slice(match[0].length);
       }
 
+      const srcLine = prev2.map ? prev2.map[0] + (options.lineOffset ?? 0) : -1;
       const cbToken = new state.Token("html_inline", "", 0);
-      cbToken.content = `<input type="checkbox" class="task-checkbox" disabled${
-        checked ? " checked" : ""
-      } />`;
+      cbToken.content = `<input type="checkbox" class="task-checkbox"${
+        srcLine >= 0 ? ` data-task-line="${srcLine}"` : " disabled"
+      }${checked ? " checked" : ""} />`;
       tok.children.unshift(cbToken);
 
       prev2.attrJoin("class", "task-list-item");

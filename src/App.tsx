@@ -38,6 +38,7 @@ import {
   prepareMarkdownContext,
   renderMarkdownToSafeHtml,
 } from "./markdown/renderMarkdown";
+import { toggleTaskAtLine } from "./markdown/taskList";
 import {
   clampFontSize,
   DEFAULT_SETTINGS,
@@ -1394,6 +1395,91 @@ export function App() {
       triggerPaneRefreshFlash(paneId);
     },
     [triggerPaneRefreshFlash],
+  );
+
+  // 任务清单方框：点一下就把源文件那一行的 [ ] / [x] 改掉并存回去
+  const taskBusyRef = useRef(false);
+  const toggleTask = useCallback(
+    async (paneId: string, line: number, nextChecked: boolean) => {
+      const pane = panesRef.current.find((p) => p.id === paneId);
+      const doc = pane?.doc;
+      if (!doc || doc.fileType !== "md" || doc.deleted) return;
+      if (
+        panesRef.current.some(
+          (p) => p.doc?.path === doc.path && isPaneDirty(p),
+        )
+      ) {
+        showToast("这个文件有未保存的编辑，先保存或放弃修改再勾选");
+        return;
+      }
+      if (taskBusyRef.current) return;
+      taskBusyRef.current = true;
+      try {
+        let disk: string;
+        try {
+          disk = await readTextFile(doc.path);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          showToast(`读取文件失败：${msg}`);
+          return;
+        }
+        // 文件在别处（iCloud 同步、其他编辑器）被改过：先载入最新内容，不覆盖
+        if (disk !== doc.content) {
+          await handleWatchedUpdate(paneId, disk);
+          showToast("文件在别处被修改过，已重新载入，请再点一次");
+          return;
+        }
+        const result = toggleTaskAtLine(disk, line, nextChecked);
+        if (!result.ok) {
+          showToast("这一项和文件内容对不上，没有修改");
+          return;
+        }
+        const nextContent = result.content;
+        recentSavedRef.current[doc.path] = {
+          content: nextContent,
+          at: Date.now(),
+        };
+        await invoke("save_file_atomic", {
+          path: doc.path,
+          content: nextContent,
+        });
+        recentSavedRef.current[doc.path] = {
+          content: nextContent,
+          at: Date.now(),
+        };
+
+        const ctx = await prepareMarkdownContext(
+          nextContent,
+          doc.path,
+          folderIndexRef.current,
+        );
+        const rendered = renderMarkdownToSafeHtml(nextContent, ctx);
+        const nextPanes = panesRef.current.map((p) => {
+          if (!p.doc || p.doc.path !== doc.path) return p;
+          return {
+            ...p,
+            // 编辑模式下没有未保存内容（上面已检查），草稿跟着换成新内容
+            draftContent: p.mode === "edit" ? nextContent : p.draftContent,
+            doc: {
+              ...p.doc,
+              content: nextContent,
+              renderedHtml: rendered.html,
+              properties: rendered.properties,
+              deleted: false,
+              refreshTick: (p.doc.refreshTick ?? 0) + 1,
+            },
+          };
+        });
+        panesRef.current = nextPanes;
+        setPanes(nextPanes);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        showToast(`保存失败：${msg}`);
+      } finally {
+        taskBusyRef.current = false;
+      }
+    },
+    [handleWatchedUpdate, showToast],
   );
 
   const handleWatchedDelete = useCallback((paneId: string) => {
@@ -3772,6 +3858,7 @@ export function App() {
           })
         }
         onWatchedUpdate={handleWatchedUpdate}
+        onToggleTask={(pid, line, checked) => void toggleTask(pid, line, checked)}
         onWatchedDelete={handleWatchedDelete}
         onInternalDragOver={handleInternalDragOver}
         onInternalDragLeave={handleInternalDragLeave}

@@ -6,6 +6,7 @@ import MarkdownIt from "markdown-it";
 import { FrontmatterProperty, extractFrontmatter } from "./frontmatter";
 import { mathPlugin } from "./mathPlugin";
 import { obsidianPlugin } from "./obsidianPlugin";
+import { frontmatterLineCount } from "./taskList";
 import {
   basename,
   dirname,
@@ -169,6 +170,16 @@ export function renderMarkdownToSafeHtml(
     typographer: false,
   });
 
+  // 每个块（段落、标题、列表项……）记下它在源文件里的行号，双击时据此跳到编辑位置
+  const lineOffset = frontmatterLineCount(markdown);
+  md.core.ruler.push("source_line", (state) => {
+    for (const token of state.tokens) {
+      if (token.block && token.nesting === 1 && token.map) {
+        token.attrSet("data-source-line", String(token.map[0] + lineOffset));
+      }
+    }
+  });
+
   // 代码块：高亮 + 语言标签 + 拷贝按钮
   md.renderer.rules.fence = (tokens, idx) => {
     const token = tokens[idx];
@@ -188,7 +199,8 @@ export function renderMarkdownToSafeHtml(
       ? `<span class="code-lang">${escapeHtml(lang)}</span>`
       : `<span class="code-lang">code</span>`;
 
-    return `<div class="code-block"><div class="code-header">${langBadge}<button type="button" class="code-copy" data-copy-code>拷贝</button></div><pre><code class="hljs${
+    const srcLine = token.map ? ` data-source-line="${token.map[0] + lineOffset}"` : "";
+    return `<div class="code-block"${srcLine}><div class="code-header">${langBadge}<button type="button" class="code-copy" data-copy-code>拷贝</button></div><pre><code class="hljs${
       lang ? ` language-${escapeHtml(lang)}` : ""
     }">${highlighted}</code></pre></div>\n`;
   };
@@ -234,6 +246,7 @@ export function renderMarkdownToSafeHtml(
     existingWikiMap: context.existingWikiMap,
     embeddedImageMap: context.embeddedImageMap,
     convertPathToSrc,
+    lineOffset,
   });
 
   const rawHtml = md.render(body);
@@ -246,6 +259,8 @@ export function renderMarkdownToSafeHtml(
       "data-wiki-heading",
       "data-wiki-exists",
       "data-copy-code",
+      "data-task-line",
+      "data-source-line",
       "disabled",
       "checked",
       "type",
