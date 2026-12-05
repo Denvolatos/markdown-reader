@@ -645,7 +645,7 @@ export function SettingsModal({
     {
       sec: "type",
       name: "PDF",
-      desc: "只读查看。默认关闭，PDF 仍由系统「预览」打开。",
+      desc: "只读查看。关掉后，PDF 交给系统「预览」打开。",
       control: <Switch on={settings.enablePdf} label="PDF" onToggle={() => set({ enablePdf: !settings.enablePdf })} />,
     },
     {

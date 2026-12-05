@@ -28,7 +28,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   enableMd: true,
   enableTxt: true,
   enableCode: true,
-  enablePdf: false,
+  enablePdf: true,
   enableMediaHtml: true,
 };
 
