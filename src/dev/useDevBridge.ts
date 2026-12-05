@@ -559,6 +559,25 @@ export function useDevBridge({
               [pIdx]?.querySelector<HTMLElement>(".pane-body");
             if (body) body.scrollTop = typeof cmd.top === "number" ? cmd.top : 0;
             await new Promise((r) => window.setTimeout(r, 100));
+          } else if (op === "set_sidebar_view") {
+            const view = cmd.view === "outline" ? "outline" : "files";
+            const tabIdx = view === "outline" ? 1 : 0;
+            const tabBtn = document.querySelectorAll<HTMLButtonElement>(".side-tabs button")[tabIdx];
+            tabBtn?.click();
+            await new Promise((r) => window.setTimeout(r, 80));
+          } else if (op === "click_outline_item") {
+            const oIdx = typeof cmd.outlineIndex === "number" ? cmd.outlineIndex : 0;
+            const itemEl = document.querySelectorAll<HTMLElement>(".outline-item")[oIdx];
+            itemEl?.click();
+            await new Promise((r) => window.setTimeout(r, 350));
+          } else if (op === "dblclick_mermaid") {
+            const pIdx = typeof cmd.index === "number" ? cmd.index : 0;
+            const paneEl = document.querySelectorAll<HTMLElement>(".pane[data-pane-id]")[pIdx];
+            const svgEl = paneEl?.querySelector<Element>(".mermaid-svg svg") ?? paneEl?.querySelector<Element>(".mermaid-block");
+            svgEl?.dispatchEvent(
+              new MouseEvent("dblclick", { bubbles: true, cancelable: true }),
+            );
+            await new Promise((r) => window.setTimeout(r, 150));
           } else if (op === "pdf_action") {
             const pIdx = typeof cmd.index === "number" ? cmd.index : 0;
             const kind = String(cmd.kind ?? "");
@@ -718,8 +737,31 @@ export function useDevBridge({
                     ? Number(pdfEl.dataset.pdfMatches || 0)
                     : null,
                   pdfHasCanvas: !!pdfEl?.querySelector("canvas"),
+                  mermaidBlockCount: el?.querySelectorAll(".mermaid-block").length ?? 0,
+                  mermaidSvgCount: el?.querySelectorAll(".mermaid-svg svg").length ?? 0,
+                  mermaidErrorTexts: [...(el?.querySelectorAll(".mermaid-error") ?? [])].map(
+                    (n) => n.textContent ?? "",
+                  ),
+                  mermaidShownSrcCount:
+                    el?.querySelectorAll(".mermaid-src:not([hidden])").length ?? 0,
+                  graphCalloutCount: el?.querySelectorAll(".graph-callout").length ?? 0,
+                  graphOpenBtnCount:
+                    el?.querySelectorAll("button[data-open-obsidian]").length ?? 0,
+                  pdfFollowThemeActive: !!pdfEl?.classList.contains("pdf-follow-theme"),
                 };
               }),
+              outlineState: {
+                items: [...document.querySelectorAll<HTMLElement>(".outline-item")].map(
+                  (el) => ({
+                    text: el.querySelector(".outline-label")?.textContent ?? "",
+                    page: el.querySelector(".outline-page")?.textContent ?? null,
+                    active: el.classList.contains("on"),
+                  }),
+                ),
+                emptyText:
+                  document.querySelector<HTMLElement>(".sidebar .tree-empty")
+                    ?.textContent ?? null,
+              },
               sidebarState,
               wikiLinksByPane,
               closedCount: latest.closedPanes.length,
@@ -761,6 +803,7 @@ export function useDevBridge({
               fontSize: snap?.fontSize,
               resolvedTheme: snap?.resolvedTheme,
               dataThemeAttr: win?.dataset.theme ?? null,
+              dataEyeTintAttr: win?.dataset.eyeTint ?? null,
               dataGlassAttr: win?.dataset.glass ?? null,
               bodyBg: window.getComputedStyle(document.body).backgroundColor,
               paneBg: firstPane

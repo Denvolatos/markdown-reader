@@ -172,3 +172,50 @@ describe("标题链接按钮", () => {
     expect(headingLinkText("MSMS02 运动学.md", "第二章 运动学")).toBe("[[MSMS02 运动学#第二章 运动学]]");
   });
 });
+
+describe("Mermaid 与 graph 代码块", () => {
+  test("mermaid 代码块输出 .mermaid-block 和转义源码，不走高亮，带行号", () => {
+    const md = "---\na: 1\n---\n```mermaid\nflowchart LR\n  A --> B\n```\n";
+    const el = dom(render(md));
+    const blk = el.querySelector<HTMLElement>(".mermaid-block");
+    expect(blk).not.toBeNull();
+    expect(blk?.getAttribute("data-source-line")).toBe("3");
+    expect(blk?.querySelector(".mermaid-src")?.textContent).toContain("A --> B");
+    expect(el.querySelector(".code-block")).toBeNull();
+    expect(el.querySelector(".hljs")).toBeNull();
+  });
+
+  test("graph 代码块输出互动图提示框和「在 Obsidian 中打开」按钮", () => {
+    const el = dom(render("```graph\n  layout: force\n```\n"));
+    const box = el.querySelector(".graph-callout");
+    expect(box).not.toBeNull();
+    expect(box?.textContent).toContain("这是交互图，请在 Obsidian 中查看");
+    const btn = box?.querySelector("button[data-open-obsidian]");
+    expect(btn).not.toBeNull();
+    expect(btn?.textContent).toBe("在 Obsidian 中打开");
+  });
+
+  test("字数统计排除 mermaid 和 graph 代码块", async () => {
+    const { docStatsFromHtml } = await import("./stats");
+    const html = render(
+      "四字中文\n\n```mermaid\nflowchart LR\n  节点A[忽略这串中文] --> 节点B\n```\n\n```graph\n  depth: 2\n```\n",
+    );
+    const s = docStatsFromHtml(html);
+    expect(s.cjkChars).toBe(4);
+    expect(s.words).toBe(0);
+  });
+
+  test("PDF 阅读位置缓存最多保留 200 条最新记录", async () => {
+    const { prunePdfPositions } = await import("../store/settingsStore");
+    const raw: Record<string, { page: number; zoom: number; updatedAt: number }> = {};
+    for (let i = 1; i <= 205; i += 1) {
+      raw[`/tmp/doc-${i}.pdf`] = { page: i, zoom: 1.2, updatedAt: i };
+    }
+    const pruned = prunePdfPositions(raw, 200);
+    expect(Object.keys(pruned)).toHaveLength(200);
+    expect(pruned["/tmp/doc-1.pdf"]).toBeUndefined();
+    expect(pruned["/tmp/doc-5.pdf"]).toBeUndefined();
+    expect(pruned["/tmp/doc-6.pdf"]?.page).toBe(6);
+    expect(pruned["/tmp/doc-205.pdf"]?.page).toBe(205);
+  });
+});
