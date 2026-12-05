@@ -1322,6 +1322,21 @@ export function App() {
     ],
   );
 
+  // 右键菜单照原生软件：只在选中的文字上、或输入框里显示系统菜单（拷贝、查询等）；
+  // 其他地方不弹，避免出现浏览器自带的「重新载入」——点了会丢掉没保存的编辑
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("textarea, input")) return;
+      const sel = window.getSelection();
+      const hasSelection = !!sel && !sel.isCollapsed && sel.toString().trim() !== "";
+      if (hasSelection && target?.closest(".md, .src, .frontmatter-bar")) return;
+      e.preventDefault();
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, []);
+
   // 监听当前窗口的原生菜单点击与快捷键
   useEffect(() => {
     let disposed = false;
