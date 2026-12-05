@@ -8,9 +8,17 @@ import {
   BodyFont,
   CodeFont,
   DoubleClickBehavior,
+  EyeTint,
   SettingsSectionId,
   ThemeMode,
 } from "../types";
+
+const EYE_TINTS: Array<{ id: EyeTint; label: string; color: string }> = [
+  { id: "green", label: "豆沙绿", color: "#eef3e4" },
+  { id: "sepia", label: "米黄", color: "#f6efdf" },
+  { id: "gray", label: "浅灰", color: "#e9e9e7" },
+  { id: "blue", label: "淡蓝", color: "#e6eef3" },
+];
 
 const REPO_URL = "https://github.com/Denvolatos/markdown-reader";
 const LATEST_RELEASE_API =
@@ -34,6 +42,8 @@ interface Row {
   control: ReactNode;
   /** 额外的搜索关键词（不显示） */
   keywords?: string;
+  /** 非搜索状态下是否隐藏该行 */
+  hidden?: boolean;
 }
 
 interface DefaultAppStatus {
@@ -361,7 +371,7 @@ export function SettingsModal({
     {
       sec: "look",
       name: "主题",
-      desc: "阅读界面的配色。护眼是低亮度的浅绿底色，适合长时间阅读。",
+      desc: "阅读界面的配色。护眼模式提供低亮度柔和底色，适合长时间阅读。",
       keywords: "深色 浅色 护眼 暗色 dark",
       control: (
         <Seg<ThemeMode>
@@ -378,11 +388,57 @@ export function SettingsModal({
     },
     {
       sec: "look",
+      name: "护眼底色",
+      desc: "选择护眼模式下的阅读卡片和背景色调。",
+      keywords: "豆沙绿 米黄 浅灰 淡蓝 护眼 色块 纸张",
+      hidden: settings.theme !== "eye",
+      control: (
+        <div className="eye-swatches" role="radiogroup" aria-label="护眼底色">
+          {EYE_TINTS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="radio"
+              aria-checked={settings.eyeTint === t.id}
+              aria-label={t.label}
+              title={t.label}
+              data-eye-swatch={t.id}
+              className={`eye-swatch${settings.eyeTint === t.id ? " on" : ""}`}
+              style={{ background: t.color }}
+              onClick={() =>
+                set(
+                  settings.theme === "eye"
+                    ? { eyeTint: t.id }
+                    : { theme: "eye", eyeTint: t.id },
+                )
+              }
+            >
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+      ),
+    },
+    {
+      sec: "look",
       name: "液态玻璃",
       desc: "顶栏、侧边栏和悬浮控件使用 macOS 原生半透明效果，阅读卡片保持不透明。",
       keywords: "透明 玻璃",
       control: (
         <Switch on={settings.liquidGlass} label="液态玻璃" onToggle={() => set({ liquidGlass: !settings.liquidGlass })} />
+      ),
+    },
+    {
+      sec: "look",
+      name: "PDF 跟随主题",
+      desc: "深色主题下把 PDF 页面反色变暗，护眼主题下染成护眼底色；图片颜色也会跟着变",
+      keywords: "pdf 深色 护眼 反色 变暗",
+      control: (
+        <Switch
+          on={settings.pdfFollowTheme}
+          label="PDF 跟随主题"
+          onToggle={() => set({ pdfFollowTheme: !settings.pdfFollowTheme })}
+        />
       ),
     },
     {
@@ -771,7 +827,9 @@ export function SettingsModal({
         </div>
       );
     }
-    const list = (id === "key" ? keyRows : rows).filter((r) => r.sec === id && matches(r));
+    const list = (id === "key" ? keyRows : rows).filter(
+      (r) => r.sec === id && (isSearching || !r.hidden) && matches(r),
+    );
     if (list.length === 0) return null;
     return (
       <div className="sec on" key={id}>

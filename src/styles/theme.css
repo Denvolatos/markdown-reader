@@ -69,6 +69,75 @@
   --shadow: rgba(40, 60, 20, 0.08);
 }
 
+[data-theme="eye"][data-eye-tint="sepia"] {
+  --bg-win: #ece3cf;
+  --card: #f6efdf;
+  --text: #3b3227;
+  --text-dim: #746755;
+  --border: #dcd0b8;
+  --hover: rgba(60, 45, 20, 0.045);
+  --sel: rgba(120, 85, 35, 0.11);
+  --accent: #9a6a2f;
+  --accent-soft: #eadbc0;
+  --code-bg: #ede4cf;
+  --callout-note: #e6deca;
+  --callout-warn: #f0dfc0;
+  --callout-tip: #e0e8d0;
+  --callout-caution: #f2d5cf;
+  --callout-important: #e9dceb;
+  --callout-question: #dce6e4;
+  --callout-example: #e5e1eb;
+  --callout-quote: #e9e1ce;
+  --edit: #f5ebca;
+  --shadow: rgba(60, 45, 20, 0.08);
+}
+
+[data-theme="eye"][data-eye-tint="gray"] {
+  --bg-win: #dcdcdc;
+  --card: #e9e9e7;
+  --text: #2b2b2b;
+  --text-dim: #626266;
+  --border: #cacac8;
+  --hover: rgba(0, 0, 0, 0.045);
+  --sel: rgba(60, 80, 105, 0.11);
+  --accent: #4b6a8c;
+  --accent-soft: #d5dde6;
+  --code-bg: #dfdfdd;
+  --callout-note: #d6dde6;
+  --callout-warn: #ece1cb;
+  --callout-tip: #d3e2d8;
+  --callout-caution: #ead2d2;
+  --callout-important: #ded8e8;
+  --callout-question: #d3e1e5;
+  --callout-example: #dbd9e6;
+  --callout-quote: #dfdfdd;
+  --edit: #eee7cc;
+  --shadow: rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="eye"][data-eye-tint="blue"] {
+  --bg-win: #d6e2ea;
+  --card: #e6eef3;
+  --text: #26323a;
+  --text-dim: #5c6c77;
+  --border: #c2d1db;
+  --hover: rgba(15, 35, 50, 0.045);
+  --sel: rgba(45, 95, 135, 0.11);
+  --accent: #3a6f95;
+  --accent-soft: #cde0ed;
+  --code-bg: #dae5ec;
+  --callout-note: #cde0ed;
+  --callout-warn: #ede4cc;
+  --callout-tip: #cfe6dd;
+  --callout-caution: #edd4d6;
+  --callout-important: #dfd9ec;
+  --callout-question: #cde3ea;
+  --callout-example: #d8dfee;
+  --callout-quote: #dae5ec;
+  --edit: #f0ebd0;
+  --shadow: rgba(20, 45, 65, 0.08);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -327,11 +396,27 @@ input:not([type]),
   margin: 1px 0;
   border-radius: 8px;
   cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
   line-height: 1.45;
   font-size: 13px;
   color: var(--text);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.outline-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.outline-page {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
 }
 
 .outline-item.lv1,
@@ -1169,6 +1254,74 @@ body.reordering * {
 .code-block pre {
   border-radius: 0;
   padding: 12px 16px;
+}
+
+.mermaid-block {
+  margin: 1em 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.mermaid-svg {
+  display: flex;
+  justify-content: center;
+}
+
+.mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-error {
+  color: #cf222e;
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 10px;
+}
+
+[data-theme="dark"] .mermaid-error {
+  color: #ff7b72;
+}
+
+.mermaid-src {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--card);
+  font-family: var(--font-code);
+  font-size: 0.86em;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.mermaid-src[hidden] {
+  display: none;
+}
+
+.graph-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 1em 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--callout-note);
+  border: 1px solid var(--border);
+  font-size: 0.94em;
+}
+
+.graph-callout-text {
+  font-weight: 500;
+}
+
+.graph-open-btn {
+  flex: none;
 }
 
 .md table {
@@ -2350,6 +2503,23 @@ textarea.editor {
   display: block;
 }
 
+/* PDF 跟随主题：只作用在 canvas 画布上，文字选区层不受影响 */
+[data-theme="dark"] .pdf-viewer.pdf-follow-theme .pdf-canvas-wrap {
+  background: #1e1e21;
+}
+
+[data-theme="dark"] .pdf-viewer.pdf-follow-theme .pdf-canvas-wrap canvas {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+
+[data-theme="eye"] .pdf-viewer.pdf-follow-theme .pdf-canvas-wrap {
+  background: var(--card);
+}
+
+[data-theme="eye"] .pdf-viewer.pdf-follow-theme .pdf-canvas-wrap canvas {
+  mix-blend-mode: multiply;
+}
+
 .pdf-page-badge {
   position: absolute;
   right: 10px;
@@ -2405,6 +2575,18 @@ html[data-glass="on"] #root {
 
 .window[data-glass="on"][data-theme="eye"] {
   background: rgba(212, 224, 194, 0.52);
+}
+
+.window[data-glass="on"][data-theme="eye"][data-eye-tint="sepia"] {
+  background: rgba(236, 227, 207, 0.54);
+}
+
+.window[data-glass="on"][data-theme="eye"][data-eye-tint="gray"] {
+  background: rgba(220, 220, 220, 0.52);
+}
+
+.window[data-glass="on"][data-theme="eye"][data-eye-tint="blue"] {
+  background: rgba(214, 226, 234, 0.54);
 }
 
 .window[data-glass="on"] .titlebar .ibtn:hover,
@@ -2543,6 +2725,34 @@ html[data-glass="on"] #root {
   font-size: 13px;
   color: #2f8f5b;
   white-space: nowrap;
+}
+
+.eye-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.eye-swatch {
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 11px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: #2b2b2b;
+  font-weight: 500;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+}
+
+.eye-swatch:hover {
+  transform: translateY(-1px);
+  border-color: var(--text-dim);
+}
+
+.eye-swatch.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .settings .dim {
@@ -2690,11 +2900,12 @@ html[data-glass="on"] #root {
   /* 屏幕上的按钮不印出来 */
   #print-root .heading-link,
   #print-root .code-copy,
-  #print-root .doc-stats {
+  #print-root .doc-stats,
+  #print-root .graph-open-btn {
     display: none !important;
   }
 
-  /* 代码自动换行，别被页边裁掉；标题、图片、代码块尽量不跨页断开 */
+  /* 代码自动换行，别被页边裁掉；标题、图片、代码块、流程图尽量不跨页断开 */
   #print-root pre,
   #print-root code {
     white-space: pre-wrap !important;
@@ -2705,12 +2916,14 @@ html[data-glass="on"] #root {
     break-after: avoid;
   }
 
-  #print-root :is(img, .code-block, table, .katex-display, .callout) {
+  #print-root :is(img, .code-block, .mermaid-block, .graph-callout, table, .katex-display, .callout) {
     break-inside: avoid;
   }
 
-  #print-root img {
+  #print-root img,
+  #print-root .mermaid-block svg {
     max-width: 100% !important;
+    height: auto !important;
   }
 }
 

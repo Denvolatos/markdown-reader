@@ -9,12 +9,83 @@ import {
 import { readFile } from "@tauri-apps/plugin-fs";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import type { OutlineItem } from "../markdown/outline";
+import { loadPdfPosition, savePdfPosition } from "../store/settingsStore";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
+interface PdfOutlineNode {
+  title?: string;
+  dest?: string | unknown[] | null;
+  items?: PdfOutlineNode[];
+}
+
+async function resolveDestPage(
+  doc: pdfjsLib.PDFDocumentProxy,
+  dest: PdfOutlineNode["dest"],
+): Promise<number | null> {
+  try {
+    const resolved =
+      typeof dest === "string"
+        ? await doc.getDestination(dest)
+        : Array.isArray(dest)
+          ? dest
+          : null;
+    if (!Array.isArray(resolved) || resolved[0] == null) return null;
+    const ref = resolved[0];
+    const pageIndex =
+      typeof ref === "number"
+        ? ref
+        : await doc.getPageIndex(
+            ref as Parameters<pdfjsLib.PDFDocumentProxy["getPageIndex"]>[0],
+          );
+    if (!Number.isFinite(pageIndex)) return null;
+    return Math.min(doc.numPages, Math.max(1, pageIndex + 1));
+  } catch {
+    return null;
+  }
+}
+
+async function extractPdfOutline(
+  doc: pdfjsLib.PDFDocumentProxy,
+): Promise<OutlineItem[]> {
+  try {
+    const raw = (await doc.getOutline()) as PdfOutlineNode[] | null;
+    if (!Array.isArray(raw) || raw.length === 0) return [];
+    const items: OutlineItem[] = [];
+    const walk = async (nodes: PdfOutlineNode[], level: number) => {
+      for (const node of nodes) {
+        const page = await resolveDestPage(doc, node.dest);
+        const clampedLevel = Math.min(6, Math.max(1, level));
+        const label =
+          (node.title ?? "").trim() || (page ? `第 ${page} 页` : "未命名目录");
+        items.push({
+          level: clampedLevel,
+          text: label,
+          id: `pdf-ol-${items.length}`,
+          page: page ?? undefined,
+        });
+        if (Array.isArray(node.items) && node.items.length > 0) {
+          await walk(node.items, level + 1);
+        }
+      }
+    };
+    await walk(raw, 1);
+    return items;
+  } catch {
+    return [];
+  }
+}
+
 interface PdfViewerProps {
+  paneId: string;
   filePath: string;
   fileName: string;
+  pendingPage?: number | null;
+  followTheme?: boolean;
+  onPendingPageHandled?: (paneId: string) => void;
+  onOutline?: (paneId: string, items: OutlineItem[]) => void;
+  onCurrentPageChange?: (paneId: string, page: number) => void;
 }
 
 const MIN_ZOOM = 0.5;
@@ -25,9 +96,21 @@ const BASE_SCALE = 1.2;
 /** 停止缩放多久后按新尺寸重新画清晰的页面 */
 const RERENDER_DELAY = 160;
 
-export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
+export function PdfViewer({
+  paneId,
+  filePath,
+  fileName,
+  pendingPage,
+  followTheme = false,
+  onPendingPageHandled,
+  onOutline,
+  onCurrentPageChange,
+}: PdfViewerProps) {
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
+  const [pageSizes, setPageSizes] = useState<
+    Record<number, { width: number; height: number }>
+  >({});
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInput, setPageInput] = useState("1");
   // zoom：现在显示的缩放；renderZoom：页面实际画出来的缩放。
@@ -55,8 +138,20 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
   const spaceDownRef = useRef(false);
   const pageTextsRef = useRef<Record<number, string>>({});
   const renderTasksRef = useRef<Array<{ cancel?: () => void }>>([]);
+  const pendingInitialPageRef = useRef<number | null>(null);
+  const positionReadyRef = useRef(false);
+  const latestPosRef = useRef<{ page: number; zoom: number }>({
+    page: 1,
+    zoom: 1,
+  });
+  const onOutlineRef = useRef(onOutline);
+  onOutlineRef.current = onOutline;
+  const onCurrentPageChangeRef = useRef(onCurrentPageChange);
+  onCurrentPageChangeRef.current = onCurrentPageChange;
+  const onPendingPageHandledRef = useRef(onPendingPageHandled);
+  onPendingPageHandledRef.current = onPendingPageHandled;
 
-  // 1. 加载本地 PDF 二进制（只读）
+  // 1. 加载本地 PDF 二进制（只读），预量每页宽高占位并恢复上次阅读页码和缩放
   useEffect(() => {
     let disposed = false;
     let activeTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
@@ -65,11 +160,16 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
     setErrorMsg(null);
     setPdfDoc(null);
     setNumPages(0);
+    setPageSizes({});
     setCurrentPage(1);
     setPageInput("1");
+    setZoom(1);
+    setRenderZoom(1);
     setMatchedPages([]);
     setActiveMatchIdx(0);
     pageTextsRef.current = {};
+    pendingInitialPageRef.current = null;
+    positionReadyRef.current = false;
 
     void (async () => {
       try {
@@ -84,9 +184,43 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
           void loadingTask.destroy();
           return;
         }
+
+        const saved = await loadPdfPosition(filePath);
+        if (disposed) return;
+        const initZoom = saved
+          ? Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(saved.zoom.toFixed(2))))
+          : 1;
+        const initPage = saved
+          ? Math.min(doc.numPages, Math.max(1, Math.round(saved.page)))
+          : 1;
+
+        // 所有页一起量（几百页的教材按顺序量会明显变慢）
+        const sizes: Record<number, { width: number; height: number }> = {};
+        await Promise.all(
+          Array.from({ length: doc.numPages }, async (_, idx) => {
+            const p = await doc.getPage(idx + 1);
+            const vp = p.getViewport({ scale: BASE_SCALE });
+            sizes[idx + 1] = { width: vp.width, height: vp.height };
+          }),
+        );
+        if (disposed) return;
+
+        latestPosRef.current = { page: initPage, zoom: initZoom };
+        pendingInitialPageRef.current = initPage > 1 ? initPage : null;
+        zoomRef.current = initZoom;
+        setPageSizes(sizes);
+        setZoom(initZoom);
+        setRenderZoom(initZoom);
+        setCurrentPage(initPage);
+        setPageInput(String(initPage));
         setPdfDoc(doc);
         setNumPages(doc.numPages);
         setLoading(false);
+
+        const outlineItems = await extractPdfOutline(doc);
+        if (!disposed) {
+          onOutlineRef.current?.(paneId, outlineItems);
+        }
       } catch (err) {
         if (disposed) return;
         const msg = err instanceof Error ? err.message : String(err);
@@ -99,6 +233,41 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
       disposed = true;
       if (activeTask && !activeTask.destroyed) {
         void activeTask.destroy();
+      }
+    };
+  }, [filePath]);
+
+  // 载入并占位后立刻跳到上次那页（不用平滑滚动）
+  useLayoutEffect(() => {
+    if (loading || numPages <= 0) return;
+    const target = pendingInitialPageRef.current;
+    if (target != null) {
+      pendingInitialPageRef.current = null;
+      const wrap = pageWrapsRef.current[target];
+      if (wrap) {
+        wrap.scrollIntoView({ behavior: "auto", block: "start" });
+      }
+    }
+    const rafId = window.requestAnimationFrame(() => {
+      positionReadyRef.current = true;
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [loading, numPages, filePath]);
+
+  // 翻页或缩放停下 0.5 秒后保存阅读位置；关栏或切换文件时也存一次
+  useEffect(() => {
+    if (loading || numPages <= 0 || !positionReadyRef.current) return;
+    latestPosRef.current = { page: currentPage, zoom };
+    const timer = window.setTimeout(() => {
+      void savePdfPosition(filePath, { page: currentPage, zoom });
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [filePath, currentPage, zoom, loading, numPages]);
+
+  useEffect(() => {
+    return () => {
+      if (positionReadyRef.current) {
+        void savePdfPosition(filePath, latestPosRef.current);
       }
     };
   }, [filePath]);
@@ -185,6 +354,11 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
     };
   }, [pdfDoc, numPages, renderZoom]);
 
+  useEffect(() => {
+    if (loading || numPages <= 0) return;
+    onCurrentPageChangeRef.current?.(paneId, currentPage);
+  }, [paneId, currentPage, loading, numPages]);
+
   const scrollToPage = useCallback(
     (pageNo: number) => {
       if (numPages <= 0) return;
@@ -198,6 +372,13 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
     },
     [numPages],
   );
+
+  // 点击侧边栏「大纲」目录项时跳转到对应页
+  useEffect(() => {
+    if (pendingPage == null || loading || numPages <= 0) return;
+    scrollToPage(pendingPage);
+    onPendingPageHandledRef.current?.(paneId);
+  }, [pendingPage, loading, numPages, paneId, scrollToPage]);
 
   // 3. 跨页提取纯文本并搜关键字
   useEffect(() => {
@@ -256,7 +437,7 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
 
   const handleScrollPages = () => {
     const container = containerRef.current;
-    if (!container || numPages <= 0) return;
+    if (!container || numPages <= 0 || !positionReadyRef.current) return;
     const topEdge = container.getBoundingClientRect().top;
     let closest = 1;
     let minDist = Infinity;
@@ -275,6 +456,18 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
 
   const changeZoom = (next: number) => {
     const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(next.toFixed(2))));
+    const container = containerRef.current;
+    const prev = zoomRef.current;
+    if (container && Math.abs(clamped - prev) >= 0.001) {
+      const x = container.clientWidth / 2;
+      const y = 24;
+      zoomAnchorRef.current = {
+        x,
+        y,
+        cx: (container.scrollLeft + x) / prev,
+        cy: (container.scrollTop + y) / prev,
+      };
+    }
     setZoom(clamped);
   };
 
@@ -417,7 +610,7 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
 
   return (
     <div
-      className="pdf-viewer"
+      className={`pdf-viewer${followTheme ? " pdf-follow-theme" : ""}`}
       data-pdf-pages={numPages}
       data-pdf-current-page={currentPage}
       data-pdf-zoom={zoom.toFixed(2)}
@@ -563,6 +756,13 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
             const pageNo = idx + 1;
             const isMatched = matchedPages.includes(pageNo);
             const isActiveHit = activeMatchedPage === pageNo;
+            const sz = pageSizes[pageNo];
+            const placeholderStyle = sz
+              ? {
+                  width: `${Math.floor(sz.width * renderZoom)}px`,
+                  height: `${Math.floor(sz.height * renderZoom)}px`,
+                }
+              : undefined;
             return (
               <div
                 key={pageNo}
@@ -573,6 +773,7 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
                 style={pageStyle}
               >
                 <canvas
+                  style={placeholderStyle}
                   ref={(el) => {
                     canvasRefs.current[pageNo] = el;
                   }}

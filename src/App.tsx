@@ -47,7 +47,7 @@ import {
   prepareMarkdownContext,
   renderMarkdownToSafeHtml,
 } from "./markdown/renderMarkdown";
-import { extractOutline } from "./markdown/outline";
+import { extractOutline, type OutlineItem } from "./markdown/outline";
 import { toggleTaskAtLine } from "./markdown/taskList";
 import {
   resolveTheme,
@@ -131,6 +131,10 @@ export function App() {
   >({});
   const [unsavedPrompt, setUnsavedPrompt] =
     useState<UnsavedPromptState | null>(null);
+  const [pdfOutlines, setPdfOutlines] = useState<Record<string, OutlineItem[]>>(
+    {},
+  );
+  const [pdfPages, setPdfPages] = useState<Record<string, number>>({});
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -1208,18 +1212,58 @@ export function App() {
 
   const activePane = panes.find((p) => p.id === activeId) ?? panes[0] ?? null;
   const activeRealDoc = activePane?.doc ?? null;
-  // 侧边栏「大纲」：当前栏是 Markdown 才有
-  const activeOutline = useMemo(
-    () =>
-      activeRealDoc?.fileType === "md"
-        ? extractOutline(activeRealDoc.renderedHtml)
-        : null,
-    [activeRealDoc?.fileType, activeRealDoc?.renderedHtml],
-  );
-  const jumpToOutlineHeading = useCallback(
-    (headingId: string) => {
+  // 侧边栏「大纲」：当前栏是 Markdown 或 PDF 时显示对应大纲/目录
+  const activeOutlineKind: "md" | "pdf" | "none" =
+    activeRealDoc?.fileType === "md"
+      ? "md"
+      : activeRealDoc?.fileType === "pdf"
+        ? "pdf"
+        : "none";
+  const activeOutline = useMemo(() => {
+    if (activeOutlineKind === "md" && activeRealDoc) {
+      return extractOutline(activeRealDoc.renderedHtml);
+    }
+    if (activeOutlineKind === "pdf" && activePane) {
+      return pdfOutlines[activePane.id] ?? [];
+    }
+    return null;
+  }, [
+    activeOutlineKind,
+    activeRealDoc?.renderedHtml,
+    activePane?.id,
+    pdfOutlines,
+  ]);
+  const handlePdfOutline = useCallback((paneId: string, items: OutlineItem[]) => {
+    setPdfOutlines((prev) => ({ ...prev, [paneId]: items }));
+  }, []);
+  const handlePdfPageChange = useCallback((paneId: string, page: number) => {
+    setPdfPages((prev) =>
+      prev[paneId] === page ? prev : { ...prev, [paneId]: page },
+    );
+  }, []);
+  const handlePdfPageHandled = useCallback((paneId: string) => {
+    setPanes((prev) =>
+      prev.map((p) =>
+        p.id === paneId ? { ...p, pendingPdfPage: null } : p,
+      ),
+    );
+  }, []);
+  const jumpToOutlineItem = useCallback(
+    (item: OutlineItem) => {
       const target = panesRef.current.find((p) => p.id === activeIdRef.current);
       if (!target?.doc) return;
+      if (target.doc.fileType === "pdf") {
+        if (item.page != null) {
+          setPanes((prev) =>
+            prev.map((p) =>
+              p.id === target.id ? { ...p, pendingPdfPage: item.page } : p,
+            ),
+          );
+        } else {
+          showToast("该目录项没有指定页码");
+        }
+        return;
+      }
       if (target.mode === "edit") {
         showToast("正在编辑，先保存或切回预览再跳转");
         return;
@@ -1229,7 +1273,7 @@ export function App() {
           p.id === target.id
             ? {
                 ...p,
-                pendingHeading: headingId,
+                pendingHeading: item.id,
                 mode: p.mode === "source" ? "preview" : p.mode,
               }
             : p,
@@ -1314,7 +1358,7 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [focusMode]);
 
-  // 打印 / 存储为 PDF：只打印当前栏的 Markdown 笔记
+  // 打印 / 存储为 PDF：拿当前栏已经画好的 .md DOM（含 Mermaid 图），保证图能印出来
   const printActivePane = useCallback(() => {
     const pane = panesRef.current.find((p) => p.id === activeIdRef.current);
     const doc = pane?.doc;
@@ -1322,8 +1366,12 @@ export function App() {
       showToast("目前只能打印 Markdown 笔记：先点一下要打印的那一栏");
       return;
     }
+    const mdEl = document.querySelector<HTMLElement>(
+      `[data-pane-id="${CSS.escape(pane.id)}"] .pane-body .md`,
+    );
+    const htmlToPrint = mdEl ? mdEl.innerHTML : doc.renderedHtml;
     const title = doc.name.replace(/\.(md|markdown)$/i, "");
-    void printRenderedNote(doc.renderedHtml, title).catch((err) => {
+    void printRenderedNote(htmlToPrint, title).catch((err) => {
       showToast(`无法打印：${err instanceof Error ? err.message : String(err)}`);
     });
   }, [showToast]);
@@ -1682,6 +1730,8 @@ export function App() {
         tabSize={settings.tabSize}
         autoRefresh={settings.autoRefresh}
         wikiClickMode={settings.wikiClickMode}
+        resolvedTheme={resolvedTheme}
+        pdfFollowTheme={settings.pdfFollowTheme}
         dropZone={paneDropZone}
         dropDir={dropTarget?.dir ?? "row"}
         onActivate={setActiveId}
@@ -1720,6 +1770,9 @@ export function App() {
         onWatchedUpdate={handleWatchedUpdate}
         onToggleTask={(pid, line, checked) => void toggleTask(pid, line, checked)}
         onWatchedDelete={handleWatchedDelete}
+        onPdfOutline={handlePdfOutline}
+        onPdfPageChange={handlePdfPageChange}
+        onPdfPageHandled={handlePdfPageHandled}
         onInternalDragOver={handleInternalDragOver}
         onInternalDragLeave={handleInternalDragLeave}
         onInternalDrop={handleInternalDrop}
@@ -1748,6 +1801,7 @@ export function App() {
     <div
       className={`window${focusMode ? " focus-mode" : ""}`}
       data-theme={resolvedTheme}
+      data-eye-tint={settings.eyeTint}
       data-glass={settings.liquidGlass ? "on" : "off"}
       style={windowVars}
     >
@@ -1767,9 +1821,13 @@ export function App() {
           onChangeView={setSidebarView}
           outlinePanel={
             <OutlinePanel
+              kind={activeOutlineKind}
               items={activeOutline}
               paneId={activePane?.doc ? activePane.id : null}
-              onJump={jumpToOutlineHeading}
+              activePdfPage={
+                activePane?.id ? (pdfPages[activePane.id] ?? 1) : null
+              }
+              onJump={jumpToOutlineItem}
             />
           }
           tree={MOCK_TREE}

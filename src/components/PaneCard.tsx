@@ -6,20 +6,38 @@ import {
   useRef,
   useState,
 } from "react";
+import { exists } from "@tauri-apps/plugin-fs";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useFileWatcher } from "../hooks/useFileWatcher";
 import { slugifyHeading } from "../markdown/pathUtils";
-import { headingLinkText, headingText } from "../markdown/outline";
+import { headingLinkText, headingText, type OutlineItem } from "../markdown/outline";
 import { docStatsFromHtml, formatDocStats } from "../markdown/stats";
 import { lineEndOffset } from "../markdown/taskList";
 import {
   MockFile,
   PaneMode,
   PaneState,
+  ResolvedTheme,
   WikiClickMode,
 } from "../types";
 import { ImageLightbox } from "./ImageLightbox";
 import { PdfViewer } from "./PdfViewer";
+
+let mermaidRenderSeq = 0;
+
+/** 文件所在文件夹或它的上级里有 .obsidian 文件夹，就说明它在某个 Obsidian 库里 */
+async function isInObsidianVault(filePath: string): Promise<boolean> {
+  const parts = filePath.split("/").filter(Boolean);
+  for (let n = parts.length - 1; n >= 1; n -= 1) {
+    try {
+      if (await exists(`/${parts.slice(0, n).join("/")}/.obsidian`)) return true;
+    } catch {
+      // 超出可读范围（比如家目录以外）就停
+      return false;
+    }
+  }
+  return false;
+}
 
 interface PaneCardProps {
   pane: PaneState;
@@ -39,6 +57,8 @@ interface PaneCardProps {
   tabSize: number;
   autoRefresh: boolean;
   wikiClickMode: WikiClickMode;
+  resolvedTheme: ResolvedTheme;
+  pdfFollowTheme: boolean;
   dropZone: "here" | "new" | null;
   dropDir: "row" | "col";
   onActivate: (paneId: string) => void;
@@ -68,6 +88,9 @@ interface PaneCardProps {
   onWatchedUpdate: (paneId: string, newContent: string) => void | Promise<void>;
   onWatchedDelete: (paneId: string) => void;
   onToggleTask: (paneId: string, line: number, checked: boolean) => void;
+  onPdfOutline: (paneId: string, items: OutlineItem[]) => void;
+  onPdfPageChange: (paneId: string, page: number) => void;
+  onPdfPageHandled: (paneId: string) => void;
   onInternalDragOver: (
     e: React.DragEvent<HTMLElement>,
     paneId: string,
@@ -289,6 +312,8 @@ export function PaneCard({
   tabSize,
   autoRefresh,
   wikiClickMode,
+  resolvedTheme,
+  pdfFollowTheme,
   dropZone,
   dropDir,
   onActivate,
@@ -309,6 +334,9 @@ export function PaneCard({
   onWatchedUpdate,
   onWatchedDelete,
   onToggleTask,
+  onPdfOutline,
+  onPdfPageChange,
+  onPdfPageHandled,
   onInternalDragOver,
   onInternalDragLeave,
   onInternalDrop,
@@ -447,8 +475,8 @@ export function PaneCard({
 
   // 双击预览里的某一块：进入编辑模式，光标停在那一行末尾（和 VS Code 预览双击一样）
   const handlePreviewDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const target = e.target as HTMLElement;
-    if (target.closest("a, input, button, img, .code-header")) return;
+    const target = e.target as Element | null;
+    if (!target || target.closest("a, input, button, img, .code-header")) return;
     const block = target.closest<HTMLElement>("[data-source-line]");
     const line = block ? Number(block.dataset.sourceLine) : NaN;
     if (!Number.isInteger(line) || !canEdit) return;
@@ -509,6 +537,26 @@ export function PaneCard({
         }, 1500);
       } catch {
         onShowToast("拷贝失败");
+      }
+      return;
+    }
+
+    const obsidianBtn = target.closest<HTMLButtonElement>("[data-open-obsidian]");
+    if (obsidianBtn) {
+      e.preventDefault();
+      if (!realDoc) return;
+      // 不在任何 Obsidian 库里的笔记，Obsidian 只会弹一个空白窗口，先查一下
+      if (!(await isInObsidianVault(realDoc.path))) {
+        onShowToast("这篇笔记不在 Obsidian 库里，Obsidian 打不开它");
+        return;
+      }
+      const url = `obsidian://open?path=${encodeURIComponent(realDoc.path)}`;
+      try {
+        await openUrl(url);
+      } catch (err) {
+        onShowToast(
+          `无法在 Obsidian 中打开：${err instanceof Error ? err.message : String(err)}`,
+        );
       }
       return;
     }
@@ -582,6 +630,66 @@ export function PaneCard({
       realDoc?.fileType === "md" ? formatDocStats(docStatsFromHtml(realDoc.renderedHtml)) : "",
     [realDoc?.fileType, realDoc?.renderedHtml],
   );
+
+  // 预览 Markdown 时：如果正文里有 .mermaid-block，动态加载 mermaid 画成 SVG；主题切换后重画
+  useEffect(() => {
+    if (realDoc?.fileType !== "md" || effectiveMode !== "preview") return;
+    const container = mdRef.current;
+    if (!container) return;
+    const blocks = [...container.querySelectorAll<HTMLElement>(".mermaid-block")];
+    if (blocks.length === 0) return;
+
+    let cancelled = false;
+    void (async () => {
+      const mermaid = (await import("mermaid")).default;
+      if (cancelled) return;
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: "strict",
+        theme: resolvedTheme === "dark" ? "dark" : "default",
+      });
+
+      for (const block of blocks) {
+        if (cancelled) return;
+        const srcEl = block.querySelector<HTMLElement>(".mermaid-src");
+        const src = block.dataset.mermaidSrc ?? srcEl?.textContent ?? "";
+        block.dataset.mermaidSrc = src;
+
+        block.querySelectorAll(".mermaid-svg, .mermaid-error").forEach((el) => el.remove());
+
+        const safePane = pane.id.replace(/[^a-zA-Z0-9_-]/g, "");
+        const uid = `md-mmd-${safePane}-${++mermaidRenderSeq}`;
+        try {
+          const { svg, bindFunctions } = await mermaid.render(uid, src);
+          if (cancelled) {
+            document.getElementById(uid)?.remove();
+            document.getElementById(`d${uid}`)?.remove();
+            return;
+          }
+          const wrap = document.createElement("div");
+          wrap.className = "mermaid-svg";
+          wrap.innerHTML = svg;
+          block.insertBefore(wrap, srcEl ?? null);
+          if (srcEl) srcEl.hidden = true;
+          bindFunctions?.(wrap);
+        } catch (err) {
+          document.getElementById(uid)?.remove();
+          document.getElementById(`d${uid}`)?.remove();
+          if (cancelled) return;
+          const msg = err instanceof Error ? err.message : String(err);
+          const errEl = document.createElement("div");
+          errEl.className = "mermaid-error";
+          errEl.textContent = `流程图写法有误：${msg}`;
+          block.insertBefore(errEl, srcEl ?? null);
+          if (srcEl) srcEl.hidden = false;
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pane.id, realDoc?.fileType, realDoc?.renderedHtml, effectiveMode, resolvedTheme]);
 
   // 双击预览进入编辑后：光标放到那一行末尾，并把它滚到编辑框上方三分之一处
   useEffect(() => {
@@ -806,7 +914,16 @@ export function PaneCard({
           </pre>
         ) : realDoc ? (
           realDoc.fileType === "pdf" ? (
-            <PdfViewer filePath={realDoc.path} fileName={realDoc.name} />
+            <PdfViewer
+              paneId={pane.id}
+              filePath={realDoc.path}
+              fileName={realDoc.name}
+              pendingPage={pane.pendingPdfPage}
+              followTheme={pdfFollowTheme}
+              onPendingPageHandled={onPdfPageHandled}
+              onOutline={onPdfOutline}
+              onCurrentPageChange={onPdfPageChange}
+            />
           ) : realDoc.fileType === "img" ? (
             <div className="img-viewer">
               <div className="img-toolbar">

@@ -31,7 +31,9 @@ export function docStatsFromHtml(html: string): DocStats {
   if (!html) return { cjkChars: 0, words: 0, minutes: 0 };
   const doc = new DOMParser().parseFromString(html, "text/html");
   doc
-    .querySelectorAll("pre, .code-block, .katex, .katex-display, button, .frontmatter-bar")
+    .querySelectorAll(
+      "pre, .code-block, .mermaid-block, .graph-callout, .katex, .katex-display, button, .frontmatter-bar",
+    )
     .forEach((el) => el.remove());
   const { cjkChars, words } = countText(doc.body.textContent ?? "");
   const raw = cjkChars / CJK_PER_MIN + words / WORDS_PER_MIN;

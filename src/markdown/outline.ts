@@ -1,11 +1,13 @@
 /** 文档大纲：从渲染好的 HTML 里取出所有标题（带锚点 id），给侧边栏的「大纲」用 */
 
 export interface OutlineItem {
-  /** 1–6，对应 h1–h6 */
+  /** 1–6，对应 h1–h6 或 PDF 目录层级 */
   level: number;
   text: string;
-  /** 标题的锚点 id（渲染时生成，重名会带 -1、-2 后缀） */
+  /** 标题的锚点 id（渲染时生成，重名会带 -1、-2 后缀）或 PDF 目录项 id */
   id: string;
+  /** PDF 书签对应的页码（1 开始；Markdown 大纲无此字段） */
+  page?: number;
 }
 
 export function extractOutline(html: string): OutlineItem[] {

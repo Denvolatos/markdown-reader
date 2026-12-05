@@ -181,28 +181,38 @@ export function renderMarkdownToSafeHtml(
     }
   });
 
-  // 代码块：高亮 + 语言标签 + 拷贝按钮
+  // 代码块：Mermaid / 高亮 + 语言标签 + 拷贝按钮
   md.renderer.rules.fence = (tokens, idx) => {
     const token = tokens[idx];
     const info = token.info.trim();
-    const lang = info.split(/\s+/)[0] || "";
+    const rawLang = info.split(/\s+/)[0] || "";
+    const lang = rawLang.toLowerCase();
+    const srcLine = token.map ? ` data-source-line="${token.map[0] + lineOffset}"` : "";
+
+    if (lang === "mermaid") {
+      return `<div class="mermaid-block"${srcLine}><pre class="mermaid-src">${escapeHtml(token.content)}</pre></div>\n`;
+    }
+
+    if (lang === "graph") {
+      return `<div class="graph-callout"${srcLine}><span class="graph-callout-text">📈 这是交互图，请在 Obsidian 中查看</span><button type="button" class="btn graph-open-btn" data-open-obsidian>在 Obsidian 中打开</button></div>\n`;
+    }
+
     let highlighted: string;
-    if (lang && hljs.getLanguage(lang)) {
+    if (rawLang && hljs.getLanguage(rawLang)) {
       highlighted = hljs.highlight(token.content, {
-        language: lang,
+        language: rawLang,
         ignoreIllegals: true,
       }).value;
     } else {
       highlighted = escapeHtml(token.content);
     }
 
-    const langBadge = lang
-      ? `<span class="code-lang">${escapeHtml(lang)}</span>`
+    const langBadge = rawLang
+      ? `<span class="code-lang">${escapeHtml(rawLang)}</span>`
       : `<span class="code-lang">code</span>`;
 
-    const srcLine = token.map ? ` data-source-line="${token.map[0] + lineOffset}"` : "";
     return `<div class="code-block"${srcLine}><div class="code-header">${langBadge}<button type="button" class="code-copy" data-copy-code>拷贝</button></div><pre><code class="hljs${
-      lang ? ` language-${escapeHtml(lang)}` : ""
+      rawLang ? ` language-${escapeHtml(rawLang)}` : ""
     }">${highlighted}</code></pre></div>\n`;
   };
 
@@ -278,6 +288,7 @@ export function renderMarkdownToSafeHtml(
       "data-heading-link",
       "data-task-line",
       "data-source-line",
+      "data-open-obsidian",
       "disabled",
       "checked",
       "type",

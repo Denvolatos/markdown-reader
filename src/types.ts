@@ -2,6 +2,7 @@ import { FrontmatterProperty } from "./markdown/frontmatter";
 
 export type ThemeMode = "light" | "dark" | "eye" | "auto";
 export type ResolvedTheme = "light" | "dark" | "eye";
+export type EyeTint = "green" | "sepia" | "gray" | "blue";
 export type PaneMode = "source" | "preview" | "edit";
 export type LayoutMode = "row" | "col" | "grid";
 export type FileType = "md" | "txt" | "code" | "pdf" | "img" | "html";
@@ -26,7 +27,9 @@ export type SettingsSectionId =
 
 export interface AppSettings {
   theme: ThemeMode;
+  eyeTint: EyeTint;
   liquidGlass: boolean;
+  pdfFollowTheme: boolean;
   defaultFontSize: number;
   bodyFont: BodyFont;
   codeFont: CodeFont;
@@ -85,6 +88,7 @@ export interface PaneState {
   mode: PaneMode;
   scrollRatio: number;
   pendingHeading: string | null;
+  pendingPdfPage?: number | null;
   refreshFlash: boolean;
   history: string[];
   historyIdx: number;
