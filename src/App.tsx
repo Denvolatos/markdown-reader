@@ -19,7 +19,7 @@ import { QuickOpenModal } from "./components/QuickOpenModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
-import { UnsavedChoice, UnsavedModal } from "./components/UnsavedModal";
+import { UnsavedModal } from "./components/UnsavedModal";
 import { MOCK_FILES, MOCK_TREE } from "./data/mockData";
 import {
   CODE_EXTS,
@@ -35,6 +35,12 @@ import { useFolderWatcher } from "./hooks/useFolderWatcher";
 import { useGutterDrag } from "./hooks/useGutterDrag";
 import { usePaneWindows } from "./hooks/usePaneWindows";
 import { usePaneHeadDrag, type PaneDragState } from "./hooks/usePaneHeadDrag";
+import { useStartupRestore } from "./hooks/useStartupRestore";
+import {
+  usePaneEditing,
+  type UnsavedPromptState,
+} from "./hooks/usePaneEditing";
+import { useSyncScroll } from "./hooks/useSyncScroll";
 import { basename, parentDirName } from "./markdown/pathUtils";
 import {
   prepareMarkdownContext,
@@ -59,7 +65,6 @@ import { useDevBridge, type DevBridgeSnapshot } from "./dev/useDevBridge";
 import {
   clampFontSize,
   DEFAULT_SETTINGS,
-  loadPersistedState,
   saveRecentFiles,
   saveSettings,
   saveWorkspace,
@@ -119,11 +124,8 @@ export function App() {
   const [gridColSizes, setGridColSizes] = useState<
     Record<number, [number, number]>
   >({});
-  const [unsavedPrompt, setUnsavedPrompt] = useState<{
-    title: string;
-    message: string;
-    resolve: (choice: UnsavedChoice) => void;
-  } | null>(null);
+  const [unsavedPrompt, setUnsavedPrompt] =
+    useState<UnsavedPromptState | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -272,334 +274,27 @@ export function App() {
     void invoke("update_recent_menu", { paths: [] }).catch(() => {});
   }, []);
 
-  const confirmUnsaved = useCallback(
-    (title: string, message: string): Promise<UnsavedChoice> =>
-      new Promise((resolve) => {
-        setUnsavedPrompt((prev) => {
-          if (prev) prev.resolve("cancel");
-          return { title, message, resolve };
-        });
-      }),
-    [],
-  );
-
-  const handleUnsavedChoice = useCallback((choice: UnsavedChoice) => {
-    setUnsavedPrompt((prev) => {
-      if (prev) {
-        prev.resolve(choice);
-      }
-      return null;
-    });
-  }, []);
-
-  const savePaneEdit = useCallback(
-    async (
-      paneId: string,
-      opts?: { silent?: boolean },
-    ): Promise<boolean> => {
-      const target = panesRef.current.find((p) => p.id === paneId);
-      if (!target || !target.doc || target.mode !== "edit") {
-        return false;
-      }
-      const doc = target.doc;
-      const nextContent = target.draftContent ?? doc.content;
-      recentSavedRef.current[doc.path] = {
-        content: nextContent,
-        at: Date.now(),
-      };
-
-      try {
-        await invoke("save_file_atomic", {
-          path: doc.path,
-          content: nextContent,
-        });
-        recentSavedRef.current[doc.path] = {
-          content: nextContent,
-          at: Date.now(),
-        };
-
-        let renderedHtml = "";
-        let properties: RealDocument["properties"] = [];
-        let codeLang = doc.codeLang;
-        if (doc.fileType === "md") {
-          const ctx = await prepareMarkdownContext(
-            nextContent,
-            doc.path,
-            folderIndexRef.current,
-          );
-          const rendered = renderMarkdownToSafeHtml(nextContent, ctx);
-          renderedHtml = rendered.html;
-          properties = rendered.properties;
-        } else if (doc.fileType === "code") {
-          const rendered = renderCodeToSafeHtml(
-            nextContent,
-            getExtension(doc.name),
-          );
-          renderedHtml = rendered.html;
-          codeLang = rendered.lang;
-        }
-
-        const nextPanes = panesRef.current.map((p) => {
-          if (p.id === paneId && p.doc && p.doc.path === doc.path) {
-            return {
-              ...p,
-              draftContent: nextContent,
-              externalConflictContent: null,
-              doc: {
-                ...p.doc,
-                content: nextContent,
-                renderedHtml,
-                properties,
-                codeLang,
-                deleted: false,
-                refreshTick: (p.doc.refreshTick ?? 0) + 1,
-              },
-            };
-          }
-          if (p.doc && p.doc.path === doc.path) {
-            if (p.mode === "edit") {
-              return nextContent !== p.doc.content
-                ? { ...p, externalConflictContent: nextContent }
-                : p;
-            }
-            return {
-              ...p,
-              doc: {
-                ...p.doc,
-                content: nextContent,
-                renderedHtml,
-                properties,
-                codeLang,
-                deleted: false,
-                refreshTick: (p.doc.refreshTick ?? 0) + 1,
-              },
-            };
-          }
-          return p;
-        });
-
-        panesRef.current = nextPanes;
-        setPanes(nextPanes);
-        if (!opts?.silent) showToast("已保存");
-        return true;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        showToast(`保存失败：${msg}`);
-        return false;
-      }
-    },
-    [showToast],
-  );
-
-  const enterEditMode = useCallback(
-    (paneId: string) => {
-      const target = panesRef.current.find((p) => p.id === paneId);
-      if (!target) return;
-      if (!target.doc) {
-        showToast("示例文件仅供预览，请先按 ⌘O 打开真实笔记后再编辑");
-        return;
-      }
-      if (!["md", "txt", "code", "html"].includes(target.doc.fileType)) {
-        showToast("该文件类型为只读查看，暂不支持编辑");
-        return;
-      }
-      if (target.mode === "edit") return;
-
-      const preEditMode: "preview" | "source" =
-        target.mode === "source" || target.doc.fileType === "txt"
-          ? "source"
-          : "preview";
-
-      const nextPanes = panesRef.current.map((p) =>
-        p.id === paneId && p.doc
-          ? {
-              ...p,
-              mode: "edit" as const,
-              preEditMode,
-              draftContent: p.doc.content,
-              externalConflictContent: null,
-            }
-          : p,
-      );
-      panesRef.current = nextPanes;
-      setPanes(nextPanes);
-    },
-    [showToast],
-  );
-
-  const discardPaneEdit = useCallback((paneId: string) => {
-    const nextPanes = panesRef.current.map((p) => {
-      if (p.id !== paneId) return p;
-      const fallbackMode: PaneMode =
-        p.preEditMode ??
-        (p.doc?.fileType === "txt" ? "source" : settingsRef.current.defaultView);
-      return {
-        ...p,
-        mode: fallbackMode,
-        draftContent: null,
-        externalConflictContent: null,
-      };
-    });
-    panesRef.current = nextPanes;
-    setPanes(nextPanes);
-  }, []);
-
-  const handleChangeDraft = useCallback(
-    (paneId: string, nextDraft: string) => {
-      const nextPanes = panesRef.current.map((p) =>
-        p.id === paneId ? { ...p, draftContent: nextDraft } : p,
-      );
-      panesRef.current = nextPanes;
-      setPanes(nextPanes);
-    },
-    [],
-  );
-
-  // 自动保存：编辑中停止输入 1.5 秒后静默保存（有外部冲突时不自动保存）
-  useEffect(() => {
-    if (!settings.autoSave) return;
-    const dirty = panes.filter(
-      (p) =>
-        p.mode === "edit" &&
-        p.doc &&
-        p.draftContent != null &&
-        p.draftContent !== p.doc.content &&
-        p.externalConflictContent == null,
-    );
-    if (dirty.length === 0) return;
-    const timer = window.setTimeout(() => {
-      dirty.forEach((p) => void savePaneEdit(p.id, { silent: true }));
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [panes, settings.autoSave, savePaneEdit]);
-
-  // 同步滚动：同一文件开在多栏时，按滚动比例带动其他栏
-  const syncLockRef = useRef<Set<string>>(new Set());
-  const syncScrollFrom = useCallback((pid: string, ratio: number) => {
-    if (!settingsRef.current.syncScroll) return;
-    if (syncLockRef.current.has(pid)) return;
-    const path = panesRef.current.find((p) => p.id === pid)?.doc?.path;
-    if (!path) return;
-    for (const p of panesRef.current) {
-      if (p.id === pid || p.doc?.path !== path) continue;
-      const body = document.querySelector<HTMLElement>(
-        `[data-pane-id="${p.id}"] .pane-body`,
-      );
-      if (!body) continue;
-      const max = body.scrollHeight - body.clientHeight;
-      if (max <= 0) continue;
-      syncLockRef.current.add(p.id);
-      body.scrollTop = ratio * max;
-      window.setTimeout(() => syncLockRef.current.delete(p.id), 80);
-    }
-  }, []);
-
-  const resolveConflict = useCallback(
-    async (paneId: string, choice: "external" | "keep") => {
-      const target = panesRef.current.find((p) => p.id === paneId);
-      if (!target || !target.doc || target.externalConflictContent == null) {
-        return;
-      }
-      const doc = target.doc;
-      const extContent = target.externalConflictContent;
-
-      if (choice === "external") {
-        let renderedHtml = "";
-        let properties: RealDocument["properties"] = [];
-        if (doc.fileType === "md") {
-          const ctx = await prepareMarkdownContext(
-            extContent,
-            doc.path,
-            folderIndexRef.current,
-          );
-          const rendered = renderMarkdownToSafeHtml(extContent, ctx);
-          renderedHtml = rendered.html;
-          properties = rendered.properties;
-        }
-        const nextPanes = panesRef.current.map((p) =>
-          p.id === paneId && p.doc && p.doc.path === doc.path
-            ? {
-                ...p,
-                draftContent: extContent,
-                externalConflictContent: null,
-                doc: {
-                  ...p.doc,
-                  content: extContent,
-                  renderedHtml,
-                  properties,
-                  deleted: false,
-                  refreshTick: (p.doc.refreshTick ?? 0) + 1,
-                },
-              }
-            : p,
-        );
-        panesRef.current = nextPanes;
-        setPanes(nextPanes);
-        showToast("已载入外部最新版本");
-        return;
-      }
-
-      const nextPanes = panesRef.current.map((p) =>
-        p.id === paneId && p.doc && p.doc.path === doc.path
-          ? {
-              ...p,
-              externalConflictContent: null,
-              doc: {
-                ...p.doc,
-                content: extContent,
-                deleted: false,
-              },
-            }
-          : p,
-      );
-      panesRef.current = nextPanes;
-      setPanes(nextPanes);
-      showToast("已保留你的修改，按 ⌘S 将覆盖磁盘文件");
-    },
-    [showToast],
-  );
-
-  const guardPaneDirty = useCallback(
-    async (paneId: string): Promise<boolean> => {
-      const pane = panesRef.current.find((p) => p.id === paneId);
-      if (!pane || !isPaneDirty(pane)) return true;
-      const name = pane.doc?.name ?? "当前文件";
-      const choice = await confirmUnsaved(
-        `是否保存对「${name}」的修改？`,
-        "如果选择不保存，刚才在编辑模式里的修改将会丢失。",
-      );
-      if (choice === "cancel") return false;
-      if (choice === "save") return savePaneEdit(paneId);
-      discardPaneEdit(paneId);
-      return true;
-    },
-    [confirmUnsaved, discardPaneEdit, savePaneEdit],
-  );
-
-  const guardAllDirty = useCallback(async (): Promise<boolean> => {
-    const dirtyPanes = panesRef.current.filter(isPaneDirty);
-    if (dirtyPanes.length === 0) return true;
-    const title =
-      dirtyPanes.length === 1
-        ? `是否保存对「${dirtyPanes[0].doc!.name}」的修改？`
-        : `有 ${dirtyPanes.length} 份笔记尚未保存，是否先保存？`;
-    const choice = await confirmUnsaved(
-      title,
-      "关闭窗口前可以选择保存修改，或放弃本次修改直接关闭。",
-    );
-    if (choice === "cancel") return false;
-    if (choice === "discard") {
-      for (const dp of dirtyPanes) {
-        discardPaneEdit(dp.id);
-      }
-      return true;
-    }
-    for (const dp of dirtyPanes) {
-      const ok = await savePaneEdit(dp.id);
-      if (!ok) return false;
-    }
-    return true;
-  }, [confirmUnsaved, discardPaneEdit, savePaneEdit]);
+  const {
+    handleUnsavedChoice,
+    savePaneEdit,
+    enterEditMode,
+    discardPaneEdit,
+    handleChangeDraft,
+    resolveConflict,
+    guardPaneDirty,
+    guardAllDirty,
+  } = usePaneEditing({
+    panes,
+    panesRef,
+    setPanes,
+    settings,
+    settingsRef,
+    folderIndexRef,
+    recentSavedRef,
+    setUnsavedPrompt,
+    showToast,
+  });
+  const syncScrollFrom = useSyncScroll(settingsRef, panesRef);
 
   const openRealFileInPane = useCallback(
     async (
@@ -739,262 +434,28 @@ export function App() {
   );
 
   // 启动时加载保存的设置、最近打开和上次工作区，再接收冷启动双击的文件
-  useEffect(() => {
-    let disposed = false;
-
-    void (async () => {
-      const { settings: loaded, recentFiles: rec, workspace } =
-        await loadPersistedState();
-      if (disposed) return;
-
-      setSettings(loaded);
-      setFontSize(loaded.defaultFontSize);
-      setRecentFiles(rec);
-      setSettingsLoaded(true);
-      void invoke("update_recent_menu", { paths: rec }).catch(() => {});
-
-      if (isDetachedWindow) {
-        setLayout("row");
-        setSidebarHidden(true);
-        let init: DetachedPaneInit | null = null;
-        try {
-          init = await invoke<DetachedPaneInit | null>("take_detached_init");
-        } catch {
-          init = null;
-        }
-        if (disposed) return;
-
-        const paneId = "pane-detached-1";
-        let pane: PaneState;
-        if (init?.filePath) {
-          scrollRatiosRef.current[paneId] = init.scrollRatio || 0;
-          try {
-            const doc = await loadRealDocument(init.filePath);
-            pane = {
-              id: paneId,
-              doc,
-              mockFileName: null,
-              mode: doc.fileType === "txt" ? "source" : init.mode,
-              scrollRatio: init.scrollRatio || 0,
-              pendingHeading: null,
-              refreshFlash: false,
-              history: [init.filePath],
-              historyIdx: 0,
-            };
-          } catch {
-            const name = basename(init.filePath);
-            pane = {
-              id: paneId,
-              doc: {
-                kind: "real",
-                path: init.filePath,
-                name,
-                folderName: parentDirName(init.filePath),
-                fileType: detectFileType(name) ?? "txt",
-                content: "",
-                renderedHtml: "",
-                properties: [],
-                deleted: true,
-                refreshTick: 0,
-              },
-              mockFileName: null,
-              mode: init.mode,
-              scrollRatio: 0,
-              pendingHeading: null,
-              refreshFlash: false,
-              history: [init.filePath],
-              historyIdx: 0,
-            };
-          }
-        } else if (init?.mockFileName) {
-          scrollRatiosRef.current[paneId] = init.scrollRatio || 0;
-          pane = {
-            id: paneId,
-            doc: null,
-            mockFileName: init.mockFileName,
-            mode: init.mode,
-            scrollRatio: init.scrollRatio || 0,
-            pendingHeading: null,
-            refreshFlash: false,
-            history: [],
-            historyIdx: -1,
-          };
-        } else {
-          pane = {
-            id: paneId,
-            doc: null,
-            mockFileName: null,
-            mode: loaded.defaultView,
-            scrollRatio: 0,
-            pendingHeading: null,
-            refreshFlash: false,
-            history: [],
-            historyIdx: -1,
-          };
-        }
-
-        if (!disposed) {
-          panesRef.current = [pane];
-          sizesRef.current = [1];
-          activeIdRef.current = paneId;
-          setPanes([pane]);
-          setSizes([1]);
-          setActiveId(paneId);
-          setWorkspaceLoaded(true);
-        }
-        return;
-      }
-
-      let restoredPanes: PaneState[] | null = null;
-      if (loaded.restoreOnLaunch && workspace) {
-        const restoredLayout: LayoutMode =
-          workspace.layout === "col" || workspace.layout === "grid"
-            ? workspace.layout
-            : "row";
-        setLayout(restoredLayout);
-        setSidebarHidden(!!workspace.sidebarHidden);
-
-        if (workspace.folder) {
-          try {
-            const scanned = await scanFolder(workspace.folder);
-            if (disposed) return;
-            folderIndexRef.current = scanned;
-            setOpenedFolder(scanned.rootPath);
-            setFolderIndex(scanned);
-          } catch {
-            // 原文件夹不可用时保留空侧边栏，不阻碍窗口启动
-          }
-        }
-
-        if (workspace.panes.length > 0) {
-          const built = await Promise.all(
-            workspace.panes.map(async (saved, idx) => {
-              const id = saved.id || `pane-restored-${idx + 1}`;
-              scrollRatiosRef.current[id] = saved.scrollRatio || 0;
-                if (saved.path) {
-                  try {
-                    const doc = await loadRealDocument(saved.path);
-                    const safeSavedMode: PaneMode =
-                      doc.fileType === "txt"
-                        ? "source"
-                        : saved.mode === "edit"
-                          ? loaded.defaultView
-                          : saved.mode;
-                    return {
-                      id,
-                      doc,
-                      mockFileName: null,
-                      mode: safeSavedMode,
-                      scrollRatio: saved.scrollRatio || 0,
-                      pendingHeading: null,
-                      refreshFlash: false,
-                      history: [saved.path],
-                      historyIdx: 0,
-                    } satisfies PaneState;
-                  } catch {
-                    const name = basename(saved.path);
-                    const safeSavedMode: PaneMode =
-                      saved.mode === "edit" ? loaded.defaultView : saved.mode;
-                    return {
-                      id,
-                      doc: {
-                        kind: "real",
-                        path: saved.path,
-                        name,
-                        folderName: parentDirName(saved.path),
-                        fileType: detectFileType(name) ?? "txt",
-                        content: "",
-                        renderedHtml: "",
-                        properties: [],
-                        deleted: true,
-                        refreshTick: 0,
-                      },
-                      mockFileName: null,
-                      mode: safeSavedMode,
-                      scrollRatio: 0,
-                      pendingHeading: null,
-                      refreshFlash: false,
-                      history: [saved.path],
-                      historyIdx: 0,
-                    } satisfies PaneState;
-                  }
-                }
-
-                const safeMockMode: PaneMode =
-                  saved.mode === "edit" ? loaded.defaultView : saved.mode;
-                return {
-                  id,
-                  doc: null,
-                  mockFileName: null,
-                  mode: safeMockMode,
-                  scrollRatio: saved.scrollRatio || 0,
-                  pendingHeading: null,
-                  refreshFlash: false,
-                  history: [],
-                  historyIdx: -1,
-                } satisfies PaneState;
-            }),
-          );
-
-          if (disposed) return;
-          restoredPanes = built;
-          const validActive = built.some((p) => p.id === workspace.activeId)
-            ? workspace.activeId
-            : built[0].id;
-          const restoredSizes =
-            workspace.sizes.length === built.length
-              ? workspace.sizes
-              : built.map(() => 1);
-          panesRef.current = built;
-          sizesRef.current = restoredSizes;
-          activeIdRef.current = validActive;
-          setPanes(built);
-          setActiveId(validActive);
-          setSizes(restoredSizes);
-        } else {
-          panesRef.current = [];
-          sizesRef.current = [];
-          activeIdRef.current = "";
-          setPanes([]);
-          setSizes([]);
-          setActiveId("");
-        }
-      } else {
-        const nextInitial = panesRef.current.map((p) => ({
-          ...p,
-          mode:
-            p.mockFileName && MOCK_FILES[p.mockFileName]?.type === "txt"
-              ? ("source" as const)
-              : loaded.defaultView,
-        }));
-        panesRef.current = nextInitial;
-        setPanes(nextInitial);
-      }
-
-      try {
-        const coldPaths = await invoke<string[]>("take_opened_files");
-        if (!disposed && Array.isArray(coldPaths) && coldPaths.length > 0) {
-          const target = coldPaths[coldPaths.length - 1];
-          const shouldNewPane =
-            loaded.doubleClickBehavior === "new_pane" &&
-            (restoredPanes
-              ? restoredPanes.some((p) => p.doc || p.mockFileName)
-              : false);
-          await openRealFileInPane(target, { openInNewPane: shouldNewPane });
-        }
-      } catch {
-        // 忽略非 Tauri 预览环境
-      }
-
-      if (!disposed) {
-        setWorkspaceLoaded(true);
-      }
-    })();
-
-    return () => {
-      disposed = true;
-    };
-  }, [isDetachedWindow, loadRealDocument]); // eslint-disable-line react-hooks/exhaustive-deps
+  useStartupRestore({
+    isDetachedWindow,
+    loadRealDocument,
+    openRealFileInPane,
+    panesRef,
+    sizesRef,
+    activeIdRef,
+    scrollRatiosRef,
+    folderIndexRef,
+    setSettings,
+    setSettingsLoaded,
+    setFontSize,
+    setRecentFiles,
+    setLayout,
+    setSidebarHidden,
+    setPanes,
+    setSizes,
+    setActiveId,
+    setOpenedFolder,
+    setFolderIndex,
+    setWorkspaceLoaded,
+  });
 
   // 持久化设置
   useEffect(() => {
