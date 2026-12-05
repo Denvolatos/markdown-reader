@@ -1477,6 +1477,16 @@ export function App() {
     try {
       void getCurrentWindow()
         .onCloseRequested(async (event) => {
+          // 主窗口照 Mac 原生软件：不销毁，只藏起来，程序留在程序坞（点图标再显示）
+          if (!isDetachedWindow) {
+            event.preventDefault();
+            if (panesRef.current.some(isPaneDirty)) {
+              const ok = await guardAllDirtyRef.current();
+              if (!ok || disposed) return;
+            }
+            await invoke("hide_window").catch(() => {});
+            return;
+          }
           if (closingApprovedRef.current) return;
           if (!panesRef.current.some(isPaneDirty)) return;
           event.preventDefault();

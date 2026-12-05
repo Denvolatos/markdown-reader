@@ -433,6 +433,21 @@ fn force_close_window(window: tauri::WebviewWindow) -> Result<(), String> {
     window.destroy().map_err(|e| e.to_string())
 }
 
+/// 照 Mac 原生软件：关掉主窗口时只是藏起来，程序留在程序坞，点图标再显示。
+#[tauri::command]
+fn hide_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.hide().map_err(|e| e.to_string())
+}
+
+/// 把主窗口重新显示出来并放到最前面（点程序坞图标、没有窗口时用菜单）。
+pub(crate) fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
 fn handle_opened_paths(app: &tauri::AppHandle, paths: Vec<String>) {
     if paths.is_empty() {
@@ -498,6 +513,7 @@ pub fn run() {
             get_window_screen_rect,
             save_file_atomic,
             force_close_window,
+            hide_window,
             set_liquid_glass,
             menu::sync_menu_state,
             menu::update_recent_menu,
@@ -510,6 +526,17 @@ pub fn run() {
         .expect("error while building tauri application");
 
     app.run(|app_handle, event| {
+        // 点程序坞图标时，如果没有可见窗口，就把主窗口叫回来
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen {
+            has_visible_windows,
+            ..
+        } = &event
+        {
+            if !*has_visible_windows {
+                show_main_window(app_handle);
+            }
+        }
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
         if let tauri::RunEvent::Opened { urls } = event {
             let paths: Vec<String> = urls

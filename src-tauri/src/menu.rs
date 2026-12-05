@@ -506,6 +506,13 @@ pub fn emit_menu_action<R: Runtime>(app: &AppHandle<R>, action_id: &str) {
         .find(|w| w.is_focused().unwrap_or(false))
         .or_else(|| windows.get("main"));
     if let Some(win) = target {
+        // 主窗口藏起来时：关窗口不用再做什么；其他菜单动作先把它显示出来再执行
+        if !win.is_visible().unwrap_or(true) {
+            if action_id == "window:close" {
+                return;
+            }
+            crate::show_main_window(app);
+        }
         if action_id == "window:close" {
             // 走正常的关闭流程，前端的「未保存提醒」仍会生效
             let _ = win.close();
