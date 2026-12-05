@@ -61,6 +61,7 @@ import {
 } from "./app/helpers";
 import type { DetachedPaneInit } from "./app/helpers";
 import { runMenuAction } from "./app/menuActions";
+import { printRenderedNote } from "./app/print";
 import { useDevBridge, type DevBridgeSnapshot } from "./dev/useDevBridge";
 
 import {
@@ -100,6 +101,8 @@ export function App() {
   );
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [sidebarView, setSidebarView] = useState<"files" | "outline">("files");
+  /** 专注模式：只留当前栏的正文，侧边栏、标题栏按钮和其他栏都藏起来 */
+  const [focusMode, setFocusMode] = useState(false);
   const [panes, setPanes] = useState<PaneState[]>(() => [createInitialPane()]);
   const [activeId, setActiveId] = useState<string>("pane-1");
   const [layout, setLayout] = useState<LayoutMode>("row");
@@ -1292,6 +1295,39 @@ export function App() {
     sidebarHidden,
   ]);
 
+  const toggleFocusMode = useCallback(() => {
+    setFocusMode((prev) => {
+      if (!prev) showToast("专注模式：按 Esc 或 ⇧⌘F 退出");
+      return !prev;
+    });
+  }, [showToast]);
+
+  // 专注模式下按 Esc 退出（输入框、编辑框里的 Esc 不拦）
+  useEffect(() => {
+    if (!focusMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if ((e.target as HTMLElement | null)?.closest("input, textarea")) return;
+      setFocusMode(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [focusMode]);
+
+  // 打印 / 存储为 PDF：只打印当前栏的 Markdown 笔记
+  const printActivePane = useCallback(() => {
+    const pane = panesRef.current.find((p) => p.id === activeIdRef.current);
+    const doc = pane?.doc;
+    if (!doc || doc.fileType !== "md") {
+      showToast("目前只能打印 Markdown 笔记：先点一下要打印的那一栏");
+      return;
+    }
+    const title = doc.name.replace(/\.(md|markdown)$/i, "");
+    void printRenderedNote(doc.renderedHtml, title).catch((err) => {
+      showToast(`无法打印：${err instanceof Error ? err.message : String(err)}`);
+    });
+  }, [showToast]);
+
   const dispatchAction = useCallback(
     (actionId: string) => {
       runMenuAction(actionId, {
@@ -1322,6 +1358,8 @@ export function App() {
         closePane,
         clearRecentFiles,
         addEmptyPane,
+        printActivePane,
+        toggleFocusMode,
       });
     },
     [
@@ -1340,6 +1378,7 @@ export function App() {
       openFileDialog,
       openFolderDialog,
       openRealFileInPane,
+      printActivePane,
       reopenClosedPane,
       savePaneEdit,
       setFontSize,
@@ -1352,6 +1391,7 @@ export function App() {
       settings,
       showToast,
       updateSettings,
+      toggleFocusMode,
     ],
   );
 
@@ -1706,7 +1746,7 @@ export function App() {
 
   return (
     <div
-      className="window"
+      className={`window${focusMode ? " focus-mode" : ""}`}
       data-theme={resolvedTheme}
       data-glass={settings.liquidGlass ? "on" : "off"}
       style={windowVars}

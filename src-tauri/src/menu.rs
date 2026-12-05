@@ -102,6 +102,10 @@ pub fn build_app_menu<R: Runtime>(
         .accelerator("CmdOrCtrl+S")
         .enabled(false)
         .build(app)?;
+    // 打印：系统打印对话框左下角有「存储为 PDF」，打印和导出 PDF 是一件事
+    let print_item = MenuItemBuilder::with_id("file:print", "打印…")
+        .accelerator("CmdOrCtrl+P")
+        .build(app)?;
     let file_close_pane = MenuItemBuilder::with_id("file:closepane", "关闭当前栏")
         .accelerator("CmdOrCtrl+W")
         .build(app)?;
@@ -116,6 +120,8 @@ pub fn build_app_menu<R: Runtime>(
         .item(&file_reopen)
         .separator()
         .item(&save_item)
+        .separator()
+        .item(&print_item)
         .separator()
         .item(&file_close_pane)
         .item(
@@ -234,6 +240,11 @@ pub fn build_app_menu<R: Runtime>(
         .item(&zoom_out)
         .item(&zoom_reset)
         .separator()
+        .item(
+            &MenuItemBuilder::with_id("view:focus", "专注模式")
+                .accelerator("Shift+CmdOrCtrl+F")
+                .build(app)?,
+        )
         .item(&PredefinedMenuItem::fullscreen(app, Some("进入全屏幕"))?)
         .build()?;
 
@@ -253,7 +264,7 @@ pub fn build_app_menu<R: Runtime>(
         .enabled(false)
         .build(app)?;
     let go_gotofile = MenuItemBuilder::with_id("go:gotofile", "跳到文件…")
-        .accelerator("CmdOrCtrl+P")
+        .accelerator("Shift+CmdOrCtrl+P")
         .build(app)?;
 
     let go_submenu = SubmenuBuilder::new(app, "转到")

@@ -127,3 +127,48 @@ describe("文档大纲", () => {
     expect(extractOutline("")).toEqual([]);
   });
 });
+
+describe("字数和阅读时间", () => {
+  test("中文按字、英文按词，代码块和公式不算", async () => {
+    const { docStatsFromHtml, formatDocStats, countText } = await import("./stats");
+    expect(countText("旋转矩阵 rotation matrix，3 个")).toEqual({ cjkChars: 5, words: 3 });
+    const html = render("# 标题\n\n中文内容 some English words\n\n```python\nprint('不算')\n```\n\n$$x^2$$\n");
+    const s = docStatsFromHtml(html);
+    expect(s.cjkChars).toBe(6);
+    expect(s.words).toBe(3);
+    expect(s.minutes).toBe(1);
+    expect(formatDocStats(s)).toBe("6 字 + 3 个英文词 · 约 1 分钟");
+  });
+
+  test("长文的分钟数和空文档", async () => {
+    const { docStatsFromHtml, formatDocStats } = await import("./stats");
+    expect(docStatsFromHtml(render("字".repeat(2000))).minutes).toBe(5);
+    expect(formatDocStats(docStatsFromHtml(render("only english here")))).toBe("3 词 · 约 1 分钟");
+    expect(formatDocStats(docStatsFromHtml(""))).toBe("");
+  });
+});
+
+describe("脚注", () => {
+  test("正文上标链到文末注释，注释能跳回来", () => {
+    const el = dom(render("牛顿第二定律[^1]。\n\n[^1]: 见教材第 3 章。\n"));
+    const ref = el.querySelector("sup.footnote-ref a");
+    expect(ref?.textContent).toBe("1");
+    const target = ref?.getAttribute("href")?.slice(1) ?? "";
+    const note = el.querySelector(`#${CSS.escape(target)}`);
+    expect(note?.textContent).toContain("见教材第 3 章");
+    const back = note?.querySelector("a.footnote-backref")?.getAttribute("href")?.slice(1) ?? "";
+    expect(el.querySelector(`#${CSS.escape(back)}`)).toBe(ref);
+  });
+});
+
+describe("标题链接按钮", () => {
+  test("每个标题带拷贝按钮，大纲文字不受影响，链接格式对", async () => {
+    const { extractOutline, headingText, headingLinkText } = await import("./outline");
+    const el = dom(render("## 第二章 运动学\n"));
+    const h = el.querySelector("h2")!;
+    expect(h.querySelector("button[data-heading-link]")).not.toBeNull();
+    expect(headingText(h)).toBe("第二章 运动学");
+    expect(extractOutline(el.innerHTML)[0].text).toBe("第二章 运动学");
+    expect(headingLinkText("MSMS02 运动学.md", "第二章 运动学")).toBe("[[MSMS02 运动学#第二章 运动学]]");
+  });
+});

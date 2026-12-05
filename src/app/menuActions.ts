@@ -43,6 +43,8 @@ export interface MenuActionContext {
   closePane: (paneId: string) => Promise<unknown>;
   clearRecentFiles: () => void;
   addEmptyPane: () => void;
+  printActivePane: () => void;
+  toggleFocusMode: () => void;
 }
 
 export function runMenuAction(actionId: string, ctx: MenuActionContext): void {
@@ -74,6 +76,8 @@ export function runMenuAction(actionId: string, ctx: MenuActionContext): void {
     closePane,
     clearRecentFiles,
     addEmptyPane,
+    printActivePane,
+    toggleFocusMode,
   } = ctx;
     if (actionId.startsWith("recent:open:")) {
       const filePath = actionId.slice("recent:open:".length);
@@ -117,6 +121,12 @@ export function runMenuAction(actionId: string, ctx: MenuActionContext): void {
         break;
       case "file:reopen":
         void reopenClosedPane();
+        break;
+      case "view:focus":
+        toggleFocusMode();
+        break;
+      case "file:print":
+        printActivePane();
         break;
       case "file:save":
         if (activePane && activePane.mode === "edit") {

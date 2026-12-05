@@ -14,7 +14,7 @@ export function extractOutline(html: string): OutlineItem[] {
   const items: OutlineItem[] = [];
   doc.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6").forEach((h) => {
     if (!h.id) return;
-    const text = (h.textContent ?? "").replace(/\s+/g, " ").trim();
+    const text = headingText(h);
     if (!text) return;
     items.push({ level: Number(h.tagName.slice(1)), text, id: h.id });
   });
@@ -25,3 +25,17 @@ export function extractOutline(html: string): OutlineItem[] {
 export function outlineBaseLevel(items: OutlineItem[]): number {
   return items.reduce((min, it) => Math.min(min, it.level), 6);
 }
+
+/** 标题的文字，不含末尾的「#」拷贝链接按钮 */
+export function headingText(h: Element): string {
+  const clone = h.cloneNode(true) as Element;
+  clone.querySelectorAll(".heading-link").forEach((b) => b.remove());
+  return (clone.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+/** 拷贝到剪贴板的链接：[[文件名#标题]]（文件名不带 .md），阅读器和 Obsidian 都能跳转 */
+export function headingLinkText(fileName: string, heading: string): string {
+  const stem = fileName.replace(/\.(md|markdown)$/i, "");
+  return `[[${stem}#${heading}]]`;
+}
+

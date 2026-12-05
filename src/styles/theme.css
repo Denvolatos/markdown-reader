@@ -954,6 +954,127 @@ body.reordering * {
   padding-left: 1.4em;
 }
 
+/* 点图片放大 */
+.md img {
+  cursor: zoom-in;
+}
+
+.md a img {
+  cursor: pointer;
+}
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.78);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px;
+  cursor: zoom-out;
+  animation: lightbox-in 0.14s ease-out;
+}
+
+/* 小图也撑满窗口（课件截图常常很小），按比例缩放不变形 */
+.lightbox img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+}
+
+.lightbox-cap {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+}
+
+@keyframes lightbox-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 标题末尾的「#」：鼠标移到标题上才显示 */
+.md .heading-link {
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.7em;
+  font-weight: 400;
+  margin-left: 8px;
+  padding: 0 4px;
+  border-radius: 4px;
+  opacity: 0;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: opacity 0.12s;
+}
+
+.md :is(h1, h2, h3, h4, h5, h6):hover .heading-link,
+.md .heading-link:focus-visible {
+  opacity: 1;
+}
+
+.md .heading-link:hover {
+  background: var(--hover);
+  color: var(--accent);
+}
+
+/* 脚注 */
+.md sup.footnote-ref a {
+  text-decoration: none;
+  font-size: 0.78em;
+  /* 上标很小，把可点范围往四周撑大一些 */
+  padding: 4px 4px;
+  margin: -4px -2px;
+  border-radius: 4px;
+}
+
+.md sup.footnote-ref a:hover,
+.md a.footnote-backref:hover {
+  background: var(--hover);
+}
+
+.md a.footnote-backref {
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.md hr.footnotes-sep {
+  margin-top: 2.4em;
+}
+
+.md section.footnotes {
+  font-size: 0.9em;
+  color: var(--text-dim);
+}
+
+.md section.footnotes a.footnote-backref {
+  text-decoration: none;
+  margin-left: 2px;
+}
+
+/* 栏左下角的字数和阅读时间 */
+.doc-stats {
+  position: absolute;
+  left: 14px;
+  bottom: 8px;
+  font-size: 11px;
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--card) 85%, transparent);
+  padding: 2px 8px;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
 .md .task-checkbox {
   margin: 0;
   accent-color: var(--accent);
@@ -2528,3 +2649,106 @@ html[data-glass="on"] #root {
   color: var(--text-dim);
   text-align: center;
 }
+
+/* ========== 打印 / 存储为 PDF ========== */
+/* 打印用的容器平时不显示；打印时只显示它，界面全部隐藏 */
+#print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  #root {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block;
+  }
+
+  #print-root .md {
+    --text: #1d1d1f;
+    --text-dim: #555555;
+    --code-bg: #f5f5f7;
+    color: #1d1d1f;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    font-size: 11pt;
+  }
+
+  /* 屏幕上的按钮不印出来 */
+  #print-root .heading-link,
+  #print-root .code-copy,
+  #print-root .doc-stats {
+    display: none !important;
+  }
+
+  /* 代码自动换行，别被页边裁掉；标题、图片、代码块尽量不跨页断开 */
+  #print-root pre,
+  #print-root code {
+    white-space: pre-wrap !important;
+    word-break: break-word;
+  }
+
+  #print-root :is(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+
+  #print-root :is(img, .code-block, table, .katex-display, .callout) {
+    break-inside: avoid;
+  }
+
+  #print-root img {
+    max-width: 100% !important;
+  }
+}
+
+/* ========== 专注模式（⇧⌘F）：只留当前栏的正文 ========== */
+.window.focus-mode .sidebar {
+  width: 0;
+}
+
+.window.focus-mode .sidebar .sidebar-inner {
+  transform: translateX(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 标题栏只留红绿灯和可拖动的空白 */
+.window.focus-mode .titlebar > :not(.traffic-lights-spacer):not(.grow) {
+  visibility: hidden;
+}
+
+/* 其他栏、分隔条、排列按钮都藏起来，当前栏占满 */
+.window.focus-mode .pane:not(.active),
+.window.focus-mode .gutter,
+.window.focus-mode .layout-fab,
+.window.focus-mode .grid-row-slot:not(:has(.pane.active)) {
+  display: none !important;
+}
+
+.window.focus-mode .pane.active {
+  flex: 1 1 auto !important;
+  box-shadow: none;
+}
+
+.window.focus-mode .pane.active .pane-head {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.window.focus-mode .pane.active .pane-head:hover {
+  opacity: 1;
+}
+

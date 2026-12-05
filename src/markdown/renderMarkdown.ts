@@ -3,6 +3,7 @@ import { exists } from "@tauri-apps/plugin-fs";
 import DOMPurify from "dompurify";
 import hljs from "highlight.js";
 import MarkdownIt from "markdown-it";
+import footnotePlugin from "markdown-it-footnote";
 import { FrontmatterProperty, extractFrontmatter } from "./frontmatter";
 import { mathPlugin } from "./mathPlugin";
 import { obsidianPlugin } from "./obsidianPlugin";
@@ -241,7 +242,22 @@ export function renderMarkdownToSafeHtml(
     return defaultHeadingOpen(tokens, idx, options, env, self);
   };
 
+  // 标题末尾的「#」按钮：鼠标移上去才显示，点击拷贝 [[文件名#标题]] 链接
+  const defaultHeadingClose =
+    md.renderer.rules.heading_close ||
+    ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+  md.renderer.rules.heading_close = (tokens, idx, options, env, self) =>
+    '<button type="button" class="heading-link" data-heading-link title="拷贝链接到这一节" aria-label="拷贝链接到这一节">#</button>' +
+    defaultHeadingClose(tokens, idx, options, env, self);
+
   md.use(mathPlugin);
+  // 脚注 [^1]：正文里显示上标数字，文末列出注释，两边可互相跳转
+  md.use(footnotePlugin);
+  md.renderer.rules.footnote_caption = (tokens, idx) => {
+    const meta = tokens[idx].meta as { id: number; subId: number };
+    const n = String(meta.id + 1);
+    return meta.subId > 0 ? `${n}:${meta.subId}` : n;
+  };
   md.use(obsidianPlugin, {
     existingWikiMap: context.existingWikiMap,
     embeddedImageMap: context.embeddedImageMap,
@@ -259,6 +275,7 @@ export function renderMarkdownToSafeHtml(
       "data-wiki-heading",
       "data-wiki-exists",
       "data-copy-code",
+      "data-heading-link",
       "data-task-line",
       "data-source-line",
       "disabled",

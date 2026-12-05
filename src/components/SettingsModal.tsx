@@ -141,6 +141,7 @@ const SHORTCUT_GROUPS: Array<{ title: string; items: Array<[string, string[]]> }
       ["打开文件夹", ["⇧⌘O"]],
       ["重新打开关闭的栏", ["⇧⌘T"]],
       ["保存", ["⌘S"]],
+      ["打印 / 存储为 PDF", ["⌘P"]],
       ["关闭当前栏", ["⌘W"]],
       ["关闭窗口", ["⇧⌘W"]],
     ],
@@ -161,6 +162,7 @@ const SHORTCUT_GROUPS: Array<{ title: string; items: Array<[string, string[]]> }
       ["左右并排 / 上下排列 / 四宫格", ["⌃⌘1", "⌃⌘2", "⌃⌘3"]],
       ["显示 / 隐藏文件列表", ["⌥⌘S"]],
       ["放大 / 缩小 / 实际大小", ["⌘+", "⌘−", "⌘0"]],
+      ["专注模式（Esc 退出）", ["⇧⌘F"]],
     ],
   },
   {
@@ -168,7 +170,7 @@ const SHORTCUT_GROUPS: Array<{ title: string; items: Array<[string, string[]]> }
     items: [
       ["双链历史后退 / 前进", ["⌘[", "⌘]"]],
       ["切换到下一栏 / 上一栏", ["⌃⇥", "⌃⇧⇥"]],
-      ["快速跳转到文件", ["⌘P"]],
+      ["快速跳转到文件", ["⇧⌘P"]],
     ],
   },
   {

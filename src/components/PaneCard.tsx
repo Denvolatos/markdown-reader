@@ -2,12 +2,15 @@ import {
   type CSSProperties,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useFileWatcher } from "../hooks/useFileWatcher";
 import { slugifyHeading } from "../markdown/pathUtils";
+import { headingLinkText, headingText } from "../markdown/outline";
+import { docStatsFromHtml, formatDocStats } from "../markdown/stats";
 import { lineEndOffset } from "../markdown/taskList";
 import {
   MockFile,
@@ -15,6 +18,7 @@ import {
   PaneState,
   WikiClickMode,
 } from "../types";
+import { ImageLightbox } from "./ImageLightbox";
 import { PdfViewer } from "./PdfViewer";
 
 interface PaneCardProps {
@@ -314,6 +318,8 @@ export function PaneCard({
   const mockFileName = pane.mockFileName;
   const mdRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  /** 点图片放大看 */
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
   /** 双击预览后要把光标放到的源文件行号（进入编辑模式后用掉） */
   const pendingCaretLineRef = useRef<number | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -359,7 +365,7 @@ export function PaneCard({
     );
     const targetLower = heading.trim().toLowerCase();
     for (const h of headings) {
-      if ((h.textContent || "").trim().toLowerCase() === targetLower) {
+      if (headingText(h).toLowerCase() === targetLower) {
         h.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
@@ -442,7 +448,7 @@ export function PaneCard({
   // 双击预览里的某一块：进入编辑模式，光标停在那一行末尾（和 VS Code 预览双击一样）
   const handlePreviewDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    if (target.closest("a, input, button, .code-header")) return;
+    if (target.closest("a, input, button, img, .code-header")) return;
     const block = target.closest<HTMLElement>("[data-source-line]");
     const line = block ? Number(block.dataset.sourceLine) : NaN;
     if (!Number.isInteger(line) || !canEdit) return;
@@ -463,6 +469,30 @@ export function PaneCard({
       e.preventDefault();
       const line = Number(taskBox.dataset.taskLine);
       if (Number.isInteger(line)) onToggleTask(pane.id, line, nextChecked);
+      return;
+    }
+
+    // 点图片放大看（链接里的图片照常当链接）
+    const img = target.closest<HTMLImageElement>("img");
+    if (img && !img.closest("a") && mdRef.current?.contains(img)) {
+      e.preventDefault();
+      setLightbox({ src: img.currentSrc || img.src, alt: img.alt });
+      return;
+    }
+
+    // 标题末尾的「#」：拷贝 [[文件名#标题]]
+    const headingBtn = target.closest<HTMLButtonElement>("[data-heading-link]");
+    if (headingBtn) {
+      e.preventDefault();
+      const h = headingBtn.closest("h1, h2, h3, h4, h5, h6");
+      if (!h || !realDoc) return;
+      const link = headingLinkText(realDoc.name, headingText(h));
+      try {
+        await navigator.clipboard.writeText(link);
+        onShowToast(`已拷贝链接 ${link}`);
+      } catch {
+        onShowToast("拷贝失败");
+      }
       return;
     }
 
@@ -545,6 +575,13 @@ export function PaneCard({
       : !canEdit && pane.mode !== "preview"
         ? "preview"
         : pane.mode;
+
+  // 左下角的字数和阅读时间（只在 Markdown 预览时显示）
+  const statsText = useMemo(
+    () =>
+      realDoc?.fileType === "md" ? formatDocStats(docStatsFromHtml(realDoc.renderedHtml)) : "",
+    [realDoc?.fileType, realDoc?.renderedHtml],
+  );
 
   // 双击预览进入编辑后：光标放到那一行末尾，并把它滚到编辑框上方三分之一处
   useEffect(() => {
@@ -850,6 +887,20 @@ export function PaneCard({
           )
         )}
       </div>
+
+      {lightbox && (
+        <ImageLightbox
+          src={lightbox.src}
+          alt={lightbox.alt}
+          onClose={() => setLightbox(null)}
+        />
+      )}
+
+      {statsText && effectiveMode === "preview" && (
+        <div className="doc-stats" aria-label="字数和阅读时间">
+          {statsText}
+        </div>
+      )}
 
       {dropZone ? (
         <div className={`drop-ov ${dropZone} ${dropDir}`}>

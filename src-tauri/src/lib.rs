@@ -433,6 +433,12 @@ fn force_close_window(window: tauri::WebviewWindow) -> Result<(), String> {
     window.destroy().map_err(|e| e.to_string())
 }
 
+/// 打开系统打印对话框（里面可以「存储为 PDF」）。打印内容由前端的打印样式决定。
+#[tauri::command]
+fn print_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|e| e.to_string())
+}
+
 /// 照 Mac 原生软件：关掉主窗口时只是藏起来，程序留在程序坞，点图标再显示。
 #[tauri::command]
 fn hide_window(window: tauri::WebviewWindow) -> Result<(), String> {
@@ -514,6 +520,7 @@ pub fn run() {
             save_file_atomic,
             force_close_window,
             hide_window,
+            print_window,
             set_liquid_glass,
             menu::sync_menu_state,
             menu::update_recent_menu,
