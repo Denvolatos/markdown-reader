@@ -14,6 +14,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { LayoutFab } from "./components/LayoutFab";
+import { OutlinePanel } from "./components/OutlinePanel";
 import { PaneCard } from "./components/PaneCard";
 import { QuickOpenModal } from "./components/QuickOpenModal";
 import { SettingsModal } from "./components/SettingsModal";
@@ -46,6 +47,7 @@ import {
   prepareMarkdownContext,
   renderMarkdownToSafeHtml,
 } from "./markdown/renderMarkdown";
+import { extractOutline } from "./markdown/outline";
 import { toggleTaskAtLine } from "./markdown/taskList";
 import {
   resolveTheme,
@@ -97,6 +99,7 @@ export function App() {
     window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
   const [sidebarHidden, setSidebarHidden] = useState(false);
+  const [sidebarView, setSidebarView] = useState<"files" | "outline">("files");
   const [panes, setPanes] = useState<PaneState[]>(() => [createInitialPane()]);
   const [activeId, setActiveId] = useState<string>("pane-1");
   const [layout, setLayout] = useState<LayoutMode>("row");
@@ -1202,6 +1205,36 @@ export function App() {
 
   const activePane = panes.find((p) => p.id === activeId) ?? panes[0] ?? null;
   const activeRealDoc = activePane?.doc ?? null;
+  // 侧边栏「大纲」：当前栏是 Markdown 才有
+  const activeOutline = useMemo(
+    () =>
+      activeRealDoc?.fileType === "md"
+        ? extractOutline(activeRealDoc.renderedHtml)
+        : null,
+    [activeRealDoc?.fileType, activeRealDoc?.renderedHtml],
+  );
+  const jumpToOutlineHeading = useCallback(
+    (headingId: string) => {
+      const target = panesRef.current.find((p) => p.id === activeIdRef.current);
+      if (!target?.doc) return;
+      if (target.mode === "edit") {
+        showToast("正在编辑，先保存或切回预览再跳转");
+        return;
+      }
+      setPanes((prev) =>
+        prev.map((p) =>
+          p.id === target.id
+            ? {
+                ...p,
+                pendingHeading: headingId,
+                mode: p.mode === "source" ? "preview" : p.mode,
+              }
+            : p,
+        ),
+      );
+    },
+    [showToast],
+  );
   const activeMockName = activePane?.mockFileName ?? null;
   const activeMockFile =
     !activeRealDoc && activeMockName
@@ -1690,6 +1723,15 @@ export function App() {
       <div className="body">
         <Sidebar
           hidden={sidebarHidden}
+          view={sidebarView}
+          onChangeView={setSidebarView}
+          outlinePanel={
+            <OutlinePanel
+              items={activeOutline}
+              paneId={activePane?.doc ? activePane.id : null}
+              onJump={jumpToOutlineHeading}
+            />
+          }
           tree={MOCK_TREE}
           activeFile={activeRealDoc ? null : activeMockName}
           folderIndex={folderIndex}

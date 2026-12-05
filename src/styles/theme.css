@@ -289,6 +289,71 @@ input:not([type]),
   pointer-events: none;
 }
 
+/* 侧边栏顶部「文件 | 大纲」分段切换（照 macOS 分段控件） */
+.side-tabs {
+  margin: 2px 18px 8px;
+  display: flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+
+.side-tabs button {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 3px 0;
+  border-radius: 6px;
+  cursor: default;
+}
+
+.side-tabs button.on {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+/* 大纲 */
+.outline {
+  padding-top: 2px;
+}
+
+.outline-item {
+  padding: 5px 10px;
+  margin: 1px 0;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.45;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.outline-item.lv1,
+.outline-item.lv2 {
+  font-weight: 500;
+}
+
+.outline-item.lv4,
+.outline-item.lv5,
+.outline-item.lv6 {
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+
+.outline-item:hover {
+  background: var(--hover);
+}
+
+.outline-item.on {
+  background: var(--sel);
+}
+
 .side-head {
   padding: 4px 22px 8px;
   display: flex;
@@ -2132,18 +2197,32 @@ textarea.editor {
   padding: 18px 16px 40px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  /* 用 margin auto 居中：页面比栏宽时左边不会被裁掉，能横向滚过去 */
+  align-items: flex-start;
   gap: 16px;
   background: var(--code-bg);
 }
 
 .pdf-canvas-wrap {
   position: relative;
+  margin: 0 auto;
   background: #ffffff;
   border-radius: 6px;
   box-shadow: 0 3px 14px rgba(0, 0, 0, 0.14);
   overflow: hidden;
   flex: none;
+}
+
+/* 按住空格：小手，拖动移动页面 */
+.pdf-pages.panning,
+.pdf-pages.panning * {
+  cursor: grab !important;
+}
+
+.pdf-pages.grabbing,
+.pdf-pages.grabbing * {
+  cursor: grabbing !important;
+  user-select: none !important;
 }
 
 .pdf-canvas-wrap canvas {

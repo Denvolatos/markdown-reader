@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { ReactNode, useState } from "react";
 import { FolderEntryNode, FolderIndex, TreeGroup } from "../types";
 
 interface SidebarProps {
@@ -15,6 +15,10 @@ interface SidebarProps {
   onEndMockDrag: () => void;
   onChangeFolderClick: () => void;
   onOpenSettings: () => void;
+  /** 侧边栏显示「文件」还是「大纲」 */
+  view: "files" | "outline";
+  onChangeView: (view: "files" | "outline") => void;
+  outlinePanel: ReactNode;
 }
 
 export function Sidebar({
@@ -31,6 +35,9 @@ export function Sidebar({
   onEndMockDrag,
   onChangeFolderClick,
   onOpenSettings,
+  view,
+  onChangeView,
+  outlinePanel,
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
@@ -102,6 +109,25 @@ export function Sidebar({
   return (
     <aside className={`sidebar${hidden ? " hidden" : ""}`} aria-hidden={hidden}>
       <div className="sidebar-inner">
+        <div className="side-tabs" role="tablist">
+          {(["files", "outline"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              className={view === v ? "on" : ""}
+              onClick={() => onChangeView(v)}
+            >
+              {v === "files" ? "文件" : "大纲"}
+            </button>
+          ))}
+        </div>
+
+        {view === "outline" ? (
+          <div className="tree">{outlinePanel}</div>
+        ) : (
+        <>
         <div className="side-head">
           <span
             className="side-title"
@@ -200,6 +226,9 @@ export function Sidebar({
             })
           )}
         </div>
+
+        </>
+        )}
 
         <div className="side-foot">
           <div className="tip">单击：在当前栏打开　⌘ + 单击：在新栏打开</div>

@@ -107,3 +107,23 @@ describe("源文件行号", () => {
     expect(md.split("\n")[7]).toBe("- 我的决定：");
   });
 });
+
+describe("文档大纲", () => {
+  test("按顺序取出标题、层级和锚点，重名带后缀，代码块里的 # 不算", async () => {
+    const { extractOutline, outlineBaseLevel } = await import("./outline");
+    const html = render("## 第一章\n\n正文\n\n### 小节\n\n```\n# 不是标题\n```\n\n## 第一章\n");
+    const items = extractOutline(html);
+    expect(items).toEqual([
+      { level: 2, text: "第一章", id: "第一章" },
+      { level: 3, text: "小节", id: "小节" },
+      { level: 2, text: "第一章", id: "第一章-1" },
+    ]);
+    expect(outlineBaseLevel(items)).toBe(2);
+  });
+
+  test("没有标题时是空的", async () => {
+    const { extractOutline } = await import("./outline");
+    expect(extractOutline(render("只有一段文字"))).toEqual([]);
+    expect(extractOutline("")).toEqual([]);
+  });
+});
