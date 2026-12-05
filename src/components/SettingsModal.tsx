@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -253,6 +253,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(initialSection);
   const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
   const [version, setVersion] = useState("");
   const [defaultStatus, setDefaultStatus] = useState<DefaultAppStatus | null>(null);
   const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
@@ -273,6 +274,9 @@ export function SettingsModal({
     refreshDefaultStatus();
     getVersion().then(setVersion).catch(() => setVersion(""));
     invoke<SystemInfo>("system_info").then(setSysInfo).catch(() => setSysInfo(null));
+    // 打开就能直接打字搜索（等对话框显示出来再聚焦）
+    const t = window.setTimeout(() => searchRef.current?.focus(), 60);
+    return () => window.clearTimeout(t);
   }, [open, initialSection, refreshDefaultStatus]);
 
   const set = onUpdateSettings;
@@ -913,7 +917,7 @@ export function SettingsModal({
                 <circle cx="9" cy="9" r="5.5" />
                 <path d="M13 13l4 4" />
               </svg>
-              <input id="setSearch" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索" />
+              <input id="setSearch" ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索" />
             </div>
 
             {SECTIONS.map((s) => (
