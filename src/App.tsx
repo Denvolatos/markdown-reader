@@ -1363,7 +1363,7 @@ export function App() {
       if (target?.closest("textarea, input")) return;
       const sel = window.getSelection();
       const hasSelection = !!sel && !sel.isCollapsed && sel.toString().trim() !== "";
-      if (hasSelection && target?.closest(".md, .src, .frontmatter-bar")) return;
+      if (hasSelection && target?.closest(".md, .src, .frontmatter-bar, .textLayer")) return;
       e.preventDefault();
     };
     window.addEventListener("contextmenu", onContextMenu);

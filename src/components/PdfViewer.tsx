@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  CSSProperties,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { readFile } from "@tauri-apps/plugin-fs";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -13,13 +20,21 @@ interface PdfViewerProps {
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2.5;
 const ZOOM_STEP = 0.2;
+/** 页面画到画布上时的基础放大倍数（缩放 100% 时页面 = PDF 尺寸 × 1.2） */
+const BASE_SCALE = 1.2;
+/** 停止缩放多久后按新尺寸重新画清晰的页面 */
+const RERENDER_DELAY = 160;
 
 export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInput, setPageInput] = useState("1");
+  // zoom：现在显示的缩放；renderZoom：页面实际画出来的缩放。
+  // 捏合 / ⌘+滚轮时先用 CSS 直接放大现有画面（跟手），停手后再按新尺寸重画。
   const [zoom, setZoom] = useState(1);
+  const [renderZoom, setRenderZoom] = useState(1);
+  const [panning, setPanning] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -30,6 +45,14 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const pageWrapsRef = useRef<Record<number, HTMLDivElement | null>>({});
   const canvasRefs = useRef<Record<number, HTMLCanvasElement | null>>({});
+  const textLayerRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const textLayersRef = useRef<Array<{ cancel: () => void }>>([]);
+  /** 缩放前鼠标所指的内容位置，缩放后据此调滚动条，让这一点留在鼠标下 */
+  const zoomAnchorRef = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
+  const zoomRef = useRef(1);
+  zoomRef.current = zoom;
+  const hoveringRef = useRef(false);
+  const spaceDownRef = useRef(false);
   const pageTextsRef = useRef<Record<number, string>>({});
   const renderTasksRef = useRef<Array<{ cancel?: () => void }>>([]);
 
@@ -80,11 +103,19 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
     };
   }, [filePath]);
 
-  // 2. 按当前缩放比渲染全部页面到 Canvas
+  // 停止缩放一会儿后，按新尺寸重画
+  useEffect(() => {
+    if (zoom === renderZoom) return;
+    const t = window.setTimeout(() => setRenderZoom(zoom), RERENDER_DELAY);
+    return () => window.clearTimeout(t);
+  }, [zoom, renderZoom]);
+
+  // 2. 按缩放比把全部页面画到 Canvas，并在上面盖一层透明文字（用来选字、拷贝）
   useEffect(() => {
     if (!pdfDoc || numPages <= 0) return;
     let cancelled = false;
     renderTasksRef.current = [];
+    textLayersRef.current = [];
 
     const renderAll = async () => {
       const dpr = window.devicePixelRatio || 1;
@@ -95,7 +126,7 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
         try {
           const page = await pdfDoc.getPage(pageNo);
           if (cancelled) return;
-          const viewport = page.getViewport({ scale: zoom * 1.2 });
+          const viewport = page.getViewport({ scale: renderZoom * BASE_SCALE });
           canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
           canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
           canvas.style.width = `${Math.floor(viewport.width)}px`;
@@ -112,6 +143,19 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
           });
           renderTasksRef.current.push(task);
           await task.promise;
+          if (cancelled) return;
+
+          const layerDiv = textLayerRefs.current[pageNo];
+          if (layerDiv) {
+            layerDiv.replaceChildren();
+            const textLayer = new pdfjsLib.TextLayer({
+              textContentSource: page.streamTextContent(),
+              container: layerDiv,
+              viewport,
+            });
+            textLayersRef.current.push(textLayer);
+            await textLayer.render();
+          }
         } catch {
           // 缩放切换或卸载时可能取消渲染任务
         }
@@ -130,8 +174,16 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
         }
       }
       renderTasksRef.current = [];
+      for (const layer of textLayersRef.current) {
+        try {
+          layer.cancel();
+        } catch {
+          // 忽略
+        }
+      }
+      textLayersRef.current = [];
     };
-  }, [pdfDoc, numPages, zoom]);
+  }, [pdfDoc, numPages, renderZoom]);
 
   const scrollToPage = useCallback(
     (pageNo: number) => {
@@ -225,6 +277,140 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
     const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(next.toFixed(2))));
     setZoom(clamped);
   };
+
+  // 缩放后把鼠标所指的那一点留在鼠标下
+  useLayoutEffect(() => {
+    const anchor = zoomAnchorRef.current;
+    const container = containerRef.current;
+    if (!anchor || !container) return;
+    zoomAnchorRef.current = null;
+    container.scrollLeft = anchor.cx * zoom - anchor.x;
+    container.scrollTop = anchor.cy * zoom - anchor.y;
+  }, [zoom]);
+
+  // 照 Mac「预览」：⌘+滚轮、触摸板两指捏合（浏览器里表现为带 ctrlKey 的滚轮）缩放；
+  // 普通滚轮和两指滑动照常翻页
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const zoomAt = (next: number, clientX: number, clientY: number) => {
+      const prev = zoomRef.current;
+      const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+      if (Math.abs(clamped - prev) < 0.001) return;
+      const rect = container.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      zoomAnchorRef.current = {
+        x,
+        y,
+        cx: (container.scrollLeft + x) / prev,
+        cy: (container.scrollTop + y) / prev,
+      };
+      zoomRef.current = clamped;
+      setZoom(clamped);
+    };
+
+    let gestureActive = false;
+    let gestureStartZoom = 1;
+
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      if (gestureActive) return; // 同一次捏合已经由手势事件处理
+      // 捏合的 deltaY 很小且连续；⌘+鼠标滚轮一格大约 ±100
+      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002));
+      zoomAt(zoomRef.current * factor, e.clientX, e.clientY);
+    };
+
+    // Mac 上的 WebKit 把触摸板捏合发成自己的手势事件（e.scale 是相对开始时的倍数）
+    type GestureLike = Event & { scale: number; clientX: number; clientY: number };
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      gestureActive = true;
+      gestureStartZoom = zoomRef.current;
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const g = e as GestureLike;
+      zoomAt(gestureStartZoom * g.scale, g.clientX, g.clientY);
+    };
+    const onGestureEnd = (e: Event) => {
+      e.preventDefault();
+      gestureActive = false;
+    };
+
+    container.addEventListener("wheel", onWheel, { passive: false });
+    container.addEventListener("gesturestart", onGestureStart, { passive: false });
+    container.addEventListener("gesturechange", onGestureChange, { passive: false });
+    container.addEventListener("gestureend", onGestureEnd, { passive: false });
+    return () => {
+      container.removeEventListener("wheel", onWheel);
+      container.removeEventListener("gesturestart", onGestureStart);
+      container.removeEventListener("gesturechange", onGestureChange);
+      container.removeEventListener("gestureend", onGestureEnd);
+    };
+  }, [loading]);
+
+  // 照 Mac「预览」：按住空格再拖动 = 移动页面；平时拖动 = 选字
+  useEffect(() => {
+    const isTyping = (t: EventTarget | null) =>
+      t instanceof HTMLElement && !!t.closest("input, textarea, [contenteditable='true']");
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || !hoveringRef.current || isTyping(e.target)) return;
+      e.preventDefault();
+      if (!spaceDownRef.current) {
+        spaceDownRef.current = true;
+        setPanning(true);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== "Space") return;
+      spaceDownRef.current = false;
+      setPanning(false);
+    };
+    const onBlur = () => {
+      spaceDownRef.current = false;
+      setPanning(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
+
+  const handlePanMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const container = containerRef.current;
+    if (!spaceDownRef.current || !container || e.button !== 0) return;
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startLeft = container.scrollLeft;
+    const startTop = container.scrollTop;
+    container.classList.add("grabbing");
+    const onMove = (ev: MouseEvent) => {
+      container.scrollLeft = startLeft - (ev.clientX - startX);
+      container.scrollTop = startTop - (ev.clientY - startY);
+    };
+    const onUp = () => {
+      container.classList.remove("grabbing");
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  const pageStyle = {
+    zoom: zoom / renderZoom,
+    "--total-scale-factor": renderZoom * BASE_SCALE,
+    "--scale-round-x": "1px",
+    "--scale-round-y": "1px",
+  } as CSSProperties;
 
   const activeMatchedPage =
     matchedPages.length > 0 ? matchedPages[activeMatchIdx] : null;
@@ -357,9 +543,16 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
       </div>
 
       <div
-        className="pdf-pages"
+        className={`pdf-pages${panning ? " panning" : ""}`}
         ref={containerRef}
         onScroll={handleScrollPages}
+        onMouseEnter={() => {
+          hoveringRef.current = true;
+        }}
+        onMouseLeave={() => {
+          hoveringRef.current = false;
+        }}
+        onMouseDown={handlePanMouseDown}
       >
         {loading ? (
           <div className="pdf-status">正在载入 PDF…</div>
@@ -377,10 +570,17 @@ export function PdfViewer({ filePath, fileName }: PdfViewerProps) {
                   pageWrapsRef.current[pageNo] = el;
                 }}
                 className="pdf-canvas-wrap"
+                style={pageStyle}
               >
                 <canvas
                   ref={(el) => {
                     canvasRefs.current[pageNo] = el;
+                  }}
+                />
+                <div
+                  className="textLayer"
+                  ref={(el) => {
+                    textLayerRefs.current[pageNo] = el;
                   }}
                 />
                 {isMatched && (
