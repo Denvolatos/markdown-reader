@@ -84,6 +84,11 @@ try:
     r1=es(qa.mp(op="noop")["data"])["docContent"]==orig+"刷新A\n"; qa.st(autoRefresh=False); open(F,"w").write(orig+"刷新B\n"); time.sleep(2)
     r2=es(qa.mp(op="noop")["data"])["docContent"]==orig+"刷新A\n"; qa.st(autoRefresh=True)
     rec("20 自动刷新", r1 and r2)
+    # 脚注：点上标跳到文末，点 ↩ 跳回来
+    qa.mp(op="open_files_in_panes", items=[{"filename":"第二批功能测试.md","mode":"preview"}])
+    c1=qa.mp(op="click_in_pane", index=0, selector="sup.footnote-ref a")["data"]["clickResult"]
+    c2=qa.mp(op="click_in_pane", index=0, selector="a.footnote-backref")["data"]["clickResult"]
+    rec("脚注跳转", c1["afterTop"]>c1["beforeTop"]+500 and c2["afterTop"]<c1["afterTop"]-500, f"{c1['beforeTop']}→{c1['afterTop']}→{c2['afterTop']}")
 finally:
     open(F,"w").write(orig)
 print("\n结果：", "全部通过" if not fails else f"{len(fails)} 项失败：{fails}")

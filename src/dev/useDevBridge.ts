@@ -138,6 +138,13 @@ export function useDevBridge({
             allInside: boolean;
           } | null = null;
           let windowLabels: string[] | null = null;
+          /** click_in_pane 的结果：点了什么、点之前和之后这一栏滚到哪 */
+          let clickResult: {
+            found: boolean;
+            beforeTop: number;
+            afterTop: number;
+            text: string;
+          } | null = null;
 
           if (op === "open_files_in_panes") {
             const items = Array.isArray(cmd.items)
@@ -523,6 +530,35 @@ export function useDevBridge({
               );
               await new Promise((r) => window.setTimeout(r, 120));
             }
+          } else if (op === "click_in_pane") {
+            // 在第 index 栏里，按 CSS 选择器找到元素并模拟点击，等滚动动画结束后报告滚动位置
+            const pIdx = typeof cmd.index === "number" ? cmd.index : 0;
+            const selector = String(cmd.selector ?? "");
+            const paneEl = document.querySelectorAll<HTMLElement>(
+              ".pane[data-pane-id]",
+            )[pIdx];
+            const body = paneEl?.querySelector<HTMLElement>(".pane-body");
+            const el = selector ? paneEl?.querySelector<HTMLElement>(selector) : null;
+            const beforeTop = body?.scrollTop ?? 0;
+            if (el) {
+              el.dispatchEvent(
+                new MouseEvent("click", { bubbles: true, cancelable: true }),
+              );
+            }
+            await new Promise((r) => window.setTimeout(r, 900));
+            clickResult = {
+              found: !!el,
+              beforeTop,
+              afterTop: body?.scrollTop ?? 0,
+              text: el?.textContent ?? "",
+            };
+          } else if (op === "scroll_pane_to") {
+            const pIdx = typeof cmd.index === "number" ? cmd.index : 0;
+            const body = document
+              .querySelectorAll<HTMLElement>(".pane[data-pane-id]")
+              [pIdx]?.querySelector<HTMLElement>(".pane-body");
+            if (body) body.scrollTop = typeof cmd.top === "number" ? cmd.top : 0;
+            await new Promise((r) => window.setTimeout(r, 100));
           } else if (op === "pdf_action") {
             const pIdx = typeof cmd.index === "number" ? cmd.index : 0;
             const kind = String(cmd.kind ?? "");
@@ -628,6 +664,7 @@ export function useDevBridge({
               resolvedTarget,
               dragMidState,
               narrowCheck,
+              clickResult,
               windowLabels,
               mergeOverlayText: mergeOverlayEl?.textContent ?? null,
               quickOpenVisible: !!document.querySelector(".quick-open"),
