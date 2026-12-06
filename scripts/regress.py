@@ -1,7 +1,7 @@
 """阅读器回归测试。
 
-用法：先备份并挪开 ~/Library/Application Support/com.denvolatos.markdown-reader/settings.json，
-再 `npm run tauri dev`，等窗口出来后运行 `python3 scripts/regress.py`。测完把 settings.json 放回去。
+用法：先备份并挪开设置文件（Mac：~/Library/Application Support/com.denvolatos.markdown-reader/settings.json；Windows：%APPDATA%/com.denvolatos.markdown-reader/settings.json），
+再 `npm run tauri dev`，等窗口出来后运行 `python3 scripts/regress.py`（Windows：`python -X utf8 scripts/regress.py`）。测完把 settings.json 放回去。
 会临时改动 测试笔记/编辑模式测试.md，结束时自动还原。
 """
 import qa, time
@@ -37,7 +37,7 @@ try:
         qa.mp(op="dispatch_action", menuAction=f"theme:{m}"); ok&=qa.ui()["data"]["resolvedTheme"]==m
     rec("37 主题", ok)
     qa.mp(op="open_files_in_panes", items=[{"filename":"双链入口.md","mode":"preview"}])
-    sb=qa.mp(op="open_folder", path=T)["data"]["sidebarState"]; rec("4 打开文件夹", sb["folderRootPath"]==T and len(sb["files"])>0)
+    sb=qa.mp(op="open_folder", path=T)["data"]["sidebarState"]; rec("4 打开文件夹", sb["folderRootPath"].replace("\\","/")==T.replace("\\","/") and len(sb["files"])>0)
     p1=names(qa.mp(op="click_sidebar_file", filename="关联笔记.md")["data"]); p2=names(qa.mp(op="click_sidebar_file", filename="渲染测试.md", metaKey=True)["data"])
     rec("5 侧边栏单击/⌘单击", p1==["关联笔记.md"] and len(p2)==2)
     s1=len(sb["files"]); qa.st(sidebarFilterSupported=False); s2=len(qa.mp(op="open_folder", path=T)["data"]["sidebarState"]["files"]); qa.st(sidebarFilterSupported=True)
@@ -81,8 +81,8 @@ try:
     rec("26 自动保存", a0 and open(F).read()==orig+"自动保存\n"); qa.st(autoSave=False); qa.mp(op="click_edit_action", index=0, kind="discard")
     open(F,"w").write(orig); time.sleep(1.2)
     qa.mp(op="open_files_in_panes", items=[{"filename":"编辑模式测试.md","mode":"preview"}]); open(F,"w").write(orig+"刷新A\n"); time.sleep(2)
-    r1=es(qa.mp(op="noop")["data"])["docContent"]==orig+"刷新A\n"; qa.st(autoRefresh=False); open(F,"w").write(orig+"刷新B\n"); time.sleep(2)
-    r2=es(qa.mp(op="noop")["data"])["docContent"]==orig+"刷新A\n"; qa.st(autoRefresh=True)
+    r1=es(qa.mp(op="noop")["data"])["docContent"].replace("\r\n","\n")==orig+"刷新A\n"; qa.st(autoRefresh=False); open(F,"w").write(orig+"刷新B\n"); time.sleep(2)
+    r2=es(qa.mp(op="noop")["data"])["docContent"].replace("\r\n","\n")==orig+"刷新A\n"; qa.st(autoRefresh=True)
     rec("20 自动刷新", r1 and r2)
     # 脚注：点上标跳到文末，点 ↩ 跳回来
     qa.mp(op="open_files_in_panes", items=[{"filename":"第二批功能测试.md","mode":"preview"}])

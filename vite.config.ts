@@ -105,6 +105,8 @@ function devTestBridge(): Plugin {
               zoom: body.zoom,
               query: body.query,
               cmd: body.cmd,
+              // 仓库所在文件夹：测试命令要从仓库里的「测试笔记」打开文件
+              repoRoot: process.cwd(),
             });
 
             void waitPromise.then((result) => {

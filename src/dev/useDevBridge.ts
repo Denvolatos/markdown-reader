@@ -117,6 +117,7 @@ export function useDevBridge({
       zoom?: string;
       query?: string;
       cmd?: Record<string, unknown>;
+      repoRoot?: string;
     }) => {
       const snap = devBridgeRef.current;
       try {
@@ -152,7 +153,8 @@ export function useDevBridge({
               : [];
             const docs = await Promise.all(
               items.map(async (item) => {
-                const path = `/Users/denvolatos/Developer/markdown-reader/测试笔记/${item.filename}`;
+                // 测试笔记在仓库里，仓库位置由开发服务器告诉网页（Mac 和 Windows 各不相同）
+                const path = `${payload.repoRoot ?? ""}/测试笔记/${item.filename}`;
                 const doc = await loadRealDocument(path);
                 return { doc, mode: item.mode, path };
               }),
