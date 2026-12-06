@@ -68,7 +68,28 @@ impl Default for AppearanceState {
     }
 }
 
-fn apply_window_appearance(win: &tauri::WebviewWindow, liquid_glass: bool, dark_theme: bool) {
+/// 返回窗口背景效果是否真的打开了（Windows 上前端据此决定背景要不要透明）
+fn apply_window_appearance(win: &tauri::WebviewWindow, liquid_glass: bool, dark_theme: bool) -> bool {
+    // Windows 11：Mica 背景（淡淡透出桌面壁纸的颜色）。窗口主题跟着软件的深浅色走，Mica 才会配色一致。
+    // Windows 10 没有 Mica，不开，前端保持实色背景。
+    #[cfg(windows)]
+    {
+        let _ = win.set_theme(Some(if dark_theme {
+            tauri::Theme::Dark
+        } else {
+            tauri::Theme::Light
+        }));
+        let mica = liquid_glass && system::windows_build() >= 22000;
+        if mica {
+            let effects = tauri::window::EffectsBuilder::new()
+                .effect(tauri::window::Effect::Mica)
+                .build();
+            let _ = win.set_effects(effects);
+        } else {
+            let _ = win.set_effects(None);
+        }
+        return mica;
+    }
     #[cfg(target_os = "macos")]
     {
         let _ = win.set_theme(Some(if dark_theme {
@@ -88,24 +109,31 @@ fn apply_window_appearance(win: &tauri::WebviewWindow, liquid_glass: bool, dark_
         } else {
             let _ = win.set_effects(None);
         }
+        return liquid_glass;
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (win, liquid_glass, dark_theme);
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = (win, liquid_glass, dark_theme);
+        false
+    }
 }
 
+/// Mac：液态玻璃；Windows：Mica。返回效果是否打开了
 #[tauri::command]
 fn set_liquid_glass(
     app: tauri::AppHandle,
     state: State<'_, AppearanceState>,
     enabled: bool,
     resolved_theme: String,
-) {
+) -> bool {
     let dark = resolved_theme == "dark";
     state.liquid_glass.store(enabled, Ordering::SeqCst);
     state.dark_theme.store(dark, Ordering::SeqCst);
+    let mut applied = false;
     for win in app.webview_windows().values() {
-        apply_window_appearance(win, enabled, dark);
+        applied |= apply_window_appearance(win, enabled, dark);
     }
+    applied
 }
 
 #[tauri::command]
@@ -115,9 +143,11 @@ fn take_opened_files(state: State<'_, OpenedFilesState>) -> Vec<String> {
     std::mem::take(&mut *guard)
 }
 
+// 必须是 async：Windows 上在同步命令里新建窗口会死锁（WebView2 要在主线程上创建，
+// 同步命令正占着主线程等它），表现为一拆窗口整个软件卡死
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-fn detach_pane_to_window(
+async fn detach_pane_to_window(
     app: tauri::AppHandle,
     state: State<'_, DetachedWindowsState>,
     appearance: State<'_, AppearanceState>,
@@ -155,14 +185,23 @@ fn detach_pane_to_window(
     )
     .title(&win_title)
     .inner_size(w, h)
-    .min_inner_size(480.0, 360.0)
-    .transparent(true)
-    .title_bar_style(tauri::TitleBarStyle::Overlay)
-    .hidden_title(true);
+    .min_inner_size(480.0, 360.0);
 
+    // Windows：不用系统标题栏，顶栏自绘（☰ 菜单 + 窗口按钮并在一行）；透明是为了 Win11 的 Mica 背景
+    #[cfg(windows)]
+    {
+        // 先不显示，藏好菜单再显示，免得菜单残影留在透明背景下（同主窗口）
+        builder = builder.decorations(false).transparent(true).visible(false);
+    }
+
+    // Mac：透明窗口 + 标题栏内嵌（红绿灯压在界面上）；Windows 用系统自带标题栏
     #[cfg(target_os = "macos")]
     {
-        builder = builder.traffic_light_position(tauri::LogicalPosition::new(16.0, 24.0));
+        builder = builder
+            .transparent(true)
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true)
+            .traffic_light_position(tauri::LogicalPosition::new(16.0, 24.0));
     }
 
     if let (Some(px), Some(py)) = (x, y) {
@@ -171,11 +210,18 @@ fn detach_pane_to_window(
 
     match builder.build() {
         Ok(win) => {
+            #[cfg(windows)]
+            let _ = win.hide_menu();
             apply_window_appearance(
                 &win,
                 appearance.liquid_glass.load(Ordering::SeqCst),
                 appearance.dark_theme.load(Ordering::SeqCst),
             );
+            #[cfg(windows)]
+            {
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
         }
         Err(err) => {
             if let Ok(mut guard) = state.pending.lock() {
@@ -454,7 +500,7 @@ pub(crate) fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+#[cfg(any(target_os = "macos", windows, target_os = "ios", target_os = "android"))]
 fn handle_opened_paths(app: &tauri::AppHandle, paths: Vec<String>) {
     if paths.is_empty() {
         return;
@@ -474,7 +520,24 @@ fn handle_opened_paths(app: &tauri::AppHandle, paths: Vec<String>) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // Windows：双击第二个 .md 时，把文件交给已经开着的窗口，而不是再开一个程序
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        let paths: Vec<String> = args
+            .into_iter()
+            .skip(1)
+            .filter(|arg| !arg.starts_with('-') && std::path::Path::new(arg).is_file())
+            .collect();
+        if paths.is_empty() {
+            show_main_window(app);
+        } else {
+            handle_opened_paths(app, paths);
+        }
+    }));
+
+    let app = builder
         .manage(OpenedFilesState::default())
         .manage(DetachedWindowsState::default())
         .manage(AppearanceState::default())
@@ -492,6 +555,14 @@ pub fn run() {
 
             if let Some(main_win) = app.get_webview_window("main") {
                 apply_window_appearance(&main_win, true, false);
+                // Windows：顶栏自绘，菜单文字画在顶栏里，系统自带的菜单条藏起来（快捷键照常有效）。
+                // 窗口在配置里先不显示：要是带着菜单显示过一次，藏掉后那条菜单会作为残影
+                // 留在透明背景下面，所以藏好菜单再显示
+                #[cfg(windows)]
+                {
+                    let _ = main_win.hide_menu();
+                    let _ = main_win.show();
+                }
             }
 
             let arg_paths: Vec<String> = std::env::args()
@@ -523,6 +594,7 @@ pub fn run() {
             print_window,
             set_liquid_glass,
             menu::sync_menu_state,
+            menu::popup_menu,
             menu::update_recent_menu,
             system::default_app_status,
             system::set_as_default_app,

@@ -28,6 +28,8 @@ pub struct MenuHandles<R: Runtime> {
     pub go_next_pane: MenuItem<R>,
     pub go_prev_pane: MenuItem<R>,
     pub recent_submenu: Submenu<R>,
+    /// 自绘顶栏（Windows）左上角 ☰ 弹出的菜单；Mac 用系统菜单栏，这里是 None
+    pub popup: Option<Menu<R>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -58,20 +60,34 @@ pub fn build_app_menu<R: Runtime>(
         .build(app)?;
     let update_item = MenuItemBuilder::with_id("app:update", "检查更新…").build(app)?;
 
-    let app_submenu = SubmenuBuilder::new(app, "Markdown 阅读器")
+    let app_builder = SubmenuBuilder::new(app, "Markdown 阅读器")
         .item(&about_item)
         .separator()
         .item(&settings_item)
         .item(&update_item)
-        .separator()
+        .separator();
+    // 服务 / 隐藏 / 隐藏其他 / 全部显示 是 Mac 才有的菜单项
+    #[cfg(target_os = "macos")]
+    let app_builder = app_builder
         .item(&PredefinedMenuItem::services(app, Some("服务"))?)
         .separator()
         .item(&PredefinedMenuItem::hide(app, Some("隐藏 Markdown 阅读器"))?)
         .item(&PredefinedMenuItem::hide_others(app, Some("隐藏其他"))?)
         .item(&PredefinedMenuItem::show_all(app, Some("全部显示"))?)
-        .separator()
+        .separator();
+    let app_submenu = app_builder
         .item(&PredefinedMenuItem::quit(app, Some("退出 Markdown 阅读器"))?)
         .build()?;
+
+    // 「左右并排 / 上下排列 / 四宫格」的快捷键：Mac 是 ⌃⌘1/2/3；
+    // Windows 上 Ctrl+1/2 已给「源码 / 预览」，改用 Ctrl+Alt+1/2/3
+    let layout_accel = |n: u8| -> String {
+        if cfg!(target_os = "macos") {
+            format!("Ctrl+CmdOrCtrl+{n}")
+        } else {
+            format!("Ctrl+Alt+{n}")
+        }
+    };
 
     // 2. 文件菜单
     let new_win = MenuItemBuilder::with_id("file:newwin", "新建窗口")
@@ -159,7 +175,11 @@ pub fn build_app_menu<R: Runtime>(
         .item(&PredefinedMenuItem::redo(app, Some("重做"))?)
         .separator()
         .item(&PredefinedMenuItem::cut(app, Some("剪切"))?)
-        .item(&PredefinedMenuItem::copy(app, Some("拷贝"))?)
+        // 「拷贝」是 Mac 的叫法，Windows 叫「复制」
+        .item(&PredefinedMenuItem::copy(
+            app,
+            Some(if cfg!(target_os = "macos") { "拷贝" } else { "复制" }),
+        )?)
         .item(&PredefinedMenuItem::paste(app, Some("粘贴"))?)
         .item(&PredefinedMenuItem::select_all(app, Some("全选"))?)
         .separator()
@@ -179,15 +199,15 @@ pub fn build_app_menu<R: Runtime>(
         .build(app)?;
 
     let layout_row = CheckMenuItemBuilder::with_id("layout:row", "左右并排")
-        .accelerator("Ctrl+CmdOrCtrl+1")
+        .accelerator(layout_accel(1))
         .checked(true)
         .build(app)?;
     let layout_col = CheckMenuItemBuilder::with_id("layout:col", "上下排列")
-        .accelerator("Ctrl+CmdOrCtrl+2")
+        .accelerator(layout_accel(2))
         .checked(false)
         .build(app)?;
     let layout_grid = CheckMenuItemBuilder::with_id("layout:grid", "四宫格")
-        .accelerator("Ctrl+CmdOrCtrl+3")
+        .accelerator(layout_accel(3))
         .checked(false)
         .build(app)?;
 
@@ -323,6 +343,28 @@ pub fn build_app_menu<R: Runtime>(
         .item(&help_submenu)
         .build()?;
 
+    // Windows：系统菜单栏藏起来，所有菜单收进顶栏 ☰。
+    // 「窗口」菜单的最小化 / 最大化已由顶栏右侧按钮代替，不再放进来；
+    // 应用菜单的几项（设置、更新、关于、退出）平铺在最下面，像 Windows 软件的习惯
+    #[cfg(target_os = "macos")]
+    let popup: Option<Menu<R>> = None;
+    #[cfg(not(target_os = "macos"))]
+    let popup = Some(
+        MenuBuilder::new(app)
+            .item(&file_submenu)
+            .item(&edit_submenu)
+            .item(&view_submenu)
+            .item(&go_submenu)
+            .item(&help_submenu)
+            .separator()
+            .item(&settings_item)
+            .item(&update_item)
+            .item(&about_item)
+            .separator()
+            .item(&PredefinedMenuItem::quit(app, Some("退出"))?)
+            .build()?,
+    );
+
     let handles = MenuHandles {
         view_source,
         view_preview,
@@ -343,9 +385,24 @@ pub fn build_app_menu<R: Runtime>(
         go_next_pane,
         go_prev_pane,
         recent_submenu,
+        popup,
     };
 
     Ok((menu, handles))
+}
+
+/// 自绘顶栏（Windows）点 ☰ 时，在按钮下方弹出整套菜单（x、y 是窗口内的逻辑坐标）
+#[tauri::command]
+pub fn popup_menu<R: Runtime>(
+    window: tauri::Window<R>,
+    state: State<'_, MenuHandles<R>>,
+    x: f64,
+    y: f64,
+) -> Result<(), String> {
+    use tauri::menu::ContextMenu;
+    let menu = state.popup.as_ref().ok_or("这个系统没有顶栏菜单")?;
+    menu.popup_at(window, tauri::LogicalPosition::new(x, y))
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

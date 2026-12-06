@@ -17,14 +17,7 @@
         "width": 1200,
         "height": 800,
         "minWidth": 720,
-        "minHeight": 480,
-        "transparent": true,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
-        "trafficLightPosition": {
-          "x": 16,
-          "y": 24
-        }
+        "minHeight": 480
       }
     ],
     "security": {
@@ -34,8 +27,7 @@
         "scope": {
           "allow": [
             "$HOME/**",
-            "$HOME/**/*",
-            "/Volumes/**"
+            "$HOME/**/*"
           ],
           "requireLiteralLeadingDot": false
         }
@@ -45,8 +37,7 @@
   "bundle": {
     "active": true,
     "targets": [
-      "app",
-      "dmg"
+      "nsis"
     ],
     "fileAssociations": [
       {
@@ -56,11 +47,7 @@
         ],
         "name": "Markdown Document",
         "description": "Markdown 笔记文档",
-        "role": "Viewer",
-        "mimeType": "text/markdown",
-        "contentTypes": [
-          "net.daringfireball.markdown"
-        ]
+        "mimeType": "text/markdown"
       }
     ],
     "icon": [
