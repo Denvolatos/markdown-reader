@@ -14,6 +14,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { LayoutFab } from "./components/LayoutFab";
+import { StatusBar } from "./components/StatusBar";
+import { docStatsFromHtml, formatDocStats } from "./markdown/stats";
 import { OutlinePanel } from "./components/OutlinePanel";
 import { PaneCard } from "./components/PaneCard";
 import { QuickOpenModal } from "./components/QuickOpenModal";
@@ -42,7 +44,7 @@ import {
   type UnsavedPromptState,
 } from "./hooks/usePaneEditing";
 import { useSyncScroll } from "./hooks/useSyncScroll";
-import { basename, parentDirName } from "./markdown/pathUtils";
+import { basename, normPath, parentDirName } from "./markdown/pathUtils";
 import {
   prepareMarkdownContext,
   renderMarkdownToSafeHtml,
@@ -52,6 +54,9 @@ import { toggleTaskAtLine } from "./markdown/taskList";
 import {
   resolveTheme,
   resolveCurrentWebviewLabel,
+  IS_MACOS,
+  IS_WINDOWS,
+  kb,
   LINE_HEIGHT_CSS,
   BODY_FONT_CSS,
   CODE_FONT_CSS,
@@ -61,6 +66,7 @@ import {
 } from "./app/helpers";
 import type { DetachedPaneInit } from "./app/helpers";
 import { runMenuAction } from "./app/menuActions";
+import { winShortcutAction } from "./app/winShortcuts";
 import { printRenderedNote } from "./app/print";
 import { useDevBridge, type DevBridgeSnapshot } from "./dev/useDevBridge";
 
@@ -317,6 +323,7 @@ export function App() {
       },
     ) => {
       try {
+        filePath = normPath(filePath); // Windows：反斜杠统一成正斜杠
         const checkType = detectFileType(basename(filePath));
         const curSettings = settingsRef.current;
         if (!checkType) {
@@ -537,6 +544,23 @@ export function App() {
   const resolvedTheme = resolveTheme(settings.theme, systemDark);
 
   useEffect(() => {
+    if (IS_WINDOWS) {
+      // Windows 11：浅色 / 深色主题用 Mica 背景；护眼主题有自己的底色，不用。
+      // Rust 告诉我们 Mica 真的开了（Windows 10 不支持），背景才透明
+      document.documentElement.dataset.glass = "off";
+      void invoke<boolean>("set_liquid_glass", {
+        enabled: resolvedTheme === "light" || resolvedTheme === "dark",
+        resolvedTheme,
+      })
+        .then((on) => {
+          document.documentElement.dataset.mica = on ? "on" : "off";
+        })
+        .catch(() => {
+          document.documentElement.dataset.mica = "off";
+        });
+      return;
+    }
+    // 液态玻璃是 Mac 专属外观
     const glassOn = settings.liquidGlass;
     document.documentElement.dataset.glass = glassOn ? "on" : "off";
     void invoke("set_liquid_glass", {
@@ -943,7 +967,7 @@ export function App() {
   const openRealFolder = useCallback(
     async (dirPath: string) => {
       try {
-        const idx = await scanFolder(dirPath);
+        const idx = await scanFolder(normPath(dirPath));
         folderIndexRef.current = idx;
         setOpenedFolder(idx.rootPath);
         setFolderIndex(idx);
@@ -1341,7 +1365,7 @@ export function App() {
 
   const toggleFocusMode = useCallback(() => {
     setFocusMode((prev) => {
-      if (!prev) showToast("专注模式：按 Esc 或 ⇧⌘F 退出");
+      if (!prev) showToast(kb("专注模式：按 Esc 或 ⇧⌘F 退出"));
       return !prev;
     });
   }, [showToast]);
@@ -1458,6 +1482,31 @@ export function App() {
     return () => window.removeEventListener("contextmenu", onContextMenu);
   }, []);
 
+  // Windows：菜单快捷键由网页自己接（见 winShortcuts.ts），记下刚执行过的动作，
+  // 万一原生菜单也响应了同一下按键，不会执行两次
+  const lastKeyActionRef = useRef<{ id: string; at: number } | null>(null);
+  const dispatchActionRef = useRef(dispatchAction);
+  dispatchActionRef.current = dispatchAction;
+  useEffect(() => {
+    if (!IS_WINDOWS) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const id = winShortcutAction(e);
+      if (!id) return;
+      e.preventDefault();
+      if (e.repeat && !id.startsWith("view:zoom")) return;
+      lastKeyActionRef.current = { id, at: Date.now() };
+      if (id === "window:close") {
+        // 和菜单一样走正常关闭流程，未保存提醒照常生效
+        void getCurrentWindow().close();
+        return;
+      }
+      dispatchActionRef.current(id);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
   // 监听当前窗口的原生菜单点击与快捷键
   useEffect(() => {
     let disposed = false;
@@ -1465,6 +1514,8 @@ export function App() {
     try {
       void getCurrentWebview()
         .listen<string>("menu-action", (event) => {
+          const last = lastKeyActionRef.current;
+          if (last && last.id === event.payload && Date.now() - last.at < 400) return;
           dispatchAction(event.payload);
         })
         .then((fn) => {
@@ -1591,7 +1642,8 @@ export function App() {
         cyclePaneRef.current(e.shiftKey ? -1 : 1);
         return;
       }
-      if (e.metaKey && e.key === "+") {
+      // Windows 的放大已由快捷键表处理（那边会 preventDefault）
+      if (!e.defaultPrevented && (IS_WINDOWS ? e.ctrlKey : e.metaKey) && e.key === "+") {
         e.preventDefault();
         if (Date.now() - lastMenuZoomAtRef.current > 120) {
           setFontSize((prev) => clampFontSize(prev + 1));
@@ -1620,7 +1672,8 @@ export function App() {
               const ok = await guardAllDirtyRef.current();
               if (!ok || disposed) return;
             }
-            await invoke("hide_window").catch(() => {});
+            // Windows 习惯：关主窗口就是退出；Mac 才只藏起来
+            await invoke(IS_MACOS ? "hide_window" : "force_close_window").catch(() => {});
             return;
           }
           if (closingApprovedRef.current) return;
@@ -1700,6 +1753,15 @@ export function App() {
     folderIndex?.rootName ??
     (activeRealDoc ? activeRealDoc.folderName : "Markdown 阅读器");
   const titleFileName = activeRealDoc ? activeRealDoc.name : activeMockName;
+
+  // Windows 底部状态栏：当前栏的字数和阅读时间（Mac 版仍显示在每一栏的左下角）
+  const activeHtml =
+    IS_WINDOWS && activeRealDoc?.fileType === "md" ? activeRealDoc.renderedHtml : "";
+  const statusStats = useMemo(
+    () => (activeHtml ? formatDocStats(docStatsFromHtml(activeHtml)) : ""),
+    [activeHtml],
+  );
+  const zoomPercent = Math.round((fontSize / settings.defaultFontSize) * 100);
 
   const renderPaneCard = (pane: PaneState, flexStyle: CSSProperties) => {
     const paneDropZone =
@@ -1802,12 +1864,14 @@ export function App() {
       className={`window${focusMode ? " focus-mode" : ""}`}
       data-theme={resolvedTheme}
       data-eye-tint={settings.eyeTint}
-      data-glass={settings.liquidGlass ? "on" : "off"}
+      data-glass={settings.liquidGlass && !IS_WINDOWS ? "on" : "off"}
       style={windowVars}
     >
       <TitleBar
-        folderName={titleFolderName}
-        activeFile={titleFileName}
+        // Windows：顶栏固定写软件名（文件夹名在侧栏顶部、文件名在栏头，各只出现一次，
+        // 避免顶栏一会儿是软件名一会儿是文件夹名，看不出是什么）
+        folderName={IS_WINDOWS ? "Markdown 阅读器" : titleFolderName}
+        activeFile={IS_WINDOWS ? null : titleFileName}
         showMergeAll={isDetachedWindow}
         onToggleSidebar={() => setSidebarHidden((prev) => !prev)}
         onAddPaneClick={addEmptyPane}
@@ -1913,14 +1977,16 @@ export function App() {
               <div>
                 没有打开的文件
                 <br />
-                从左侧文件列表点一个，或把文件从 Finder 拖进来
+                {IS_WINDOWS
+                  ? "从左侧文件列表点一个，或把文件从文件资源管理器拖进来"
+                  : "从左侧文件列表点一个，或把文件从 Finder 拖进来"}
               </div>
               <button
                 type="button"
                 className="btn"
                 onClick={() => void openFileDialog()}
               >
-                打开文件…（⌘O）
+                {IS_WINDOWS ? "打开文件…" : "打开文件…（⌘O）"}
               </button>
             </div>
           ) : layout === "grid" ? (
@@ -2008,11 +2074,14 @@ export function App() {
             </div>
           )}
 
-          <LayoutFab
-            layout={layout}
-            onSelectLayout={(next) => setLayout(next)}
-            onAddPaneClick={addEmptyPane}
-          />
+          {/* Windows 的排列按钮在底部状态栏里 */}
+          {!IS_WINDOWS && (
+            <LayoutFab
+              layout={layout}
+              onSelectLayout={(next) => setLayout(next)}
+              onAddPaneClick={addEmptyPane}
+            />
+          )}
 
           {mergeHover.active && (
             <div className="merge-drop-ov">
@@ -2021,6 +2090,18 @@ export function App() {
           )}
         </main>
       </div>
+
+      {IS_WINDOWS && (
+        <StatusBar
+          stats={statusStats}
+          zoomPercent={zoomPercent}
+          layout={layout}
+          onSelectLayout={(next) => setLayout(next)}
+          onAddPaneClick={addEmptyPane}
+          onZoomReset={() => setFontSize(settings.defaultFontSize)}
+          singlePane={isDetachedWindow}
+        />
+      )}
 
       <SettingsModal
         open={settingsOpen}

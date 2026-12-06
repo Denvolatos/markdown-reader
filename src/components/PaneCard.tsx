@@ -20,6 +20,7 @@ import {
   ResolvedTheme,
   WikiClickMode,
 } from "../types";
+import { COPY_WORD, IS_WINDOWS, kb } from "../app/helpers";
 import { ImageLightbox } from "./ImageLightbox";
 import { PdfViewer } from "./PdfViewer";
 
@@ -28,9 +29,11 @@ let mermaidRenderSeq = 0;
 /** 文件所在文件夹或它的上级里有 .obsidian 文件夹，就说明它在某个 Obsidian 库里 */
 async function isInObsidianVault(filePath: string): Promise<boolean> {
   const parts = filePath.split("/").filter(Boolean);
+  // Windows 的路径以盘符开头（D:/…），前面不加 /
+  const lead = /^[A-Za-z]:$/.test(parts[0] ?? "") ? "" : "/";
   for (let n = parts.length - 1; n >= 1; n -= 1) {
     try {
-      if (await exists(`/${parts.slice(0, n).join("/")}/.obsidian`)) return true;
+      if (await exists(`${lead}${parts.slice(0, n).join("/")}/.obsidian`)) return true;
     } catch {
       // 超出可读范围（比如家目录以外）就停
       return false;
@@ -517,9 +520,9 @@ export function PaneCard({
       const link = headingLinkText(realDoc.name, headingText(h));
       try {
         await navigator.clipboard.writeText(link);
-        onShowToast(`已拷贝链接 ${link}`);
+        onShowToast(`已${COPY_WORD}链接 ${link}`);
       } catch {
-        onShowToast("拷贝失败");
+        onShowToast(`${COPY_WORD}失败`);
       }
       return;
     }
@@ -531,12 +534,12 @@ export function PaneCard({
       const codeText = block?.querySelector("pre code")?.textContent ?? "";
       try {
         await navigator.clipboard.writeText(codeText);
-        copyBtn.textContent = "已拷贝";
+        copyBtn.textContent = `已${COPY_WORD}`;
         window.setTimeout(() => {
-          copyBtn.textContent = "拷贝";
+          copyBtn.textContent = COPY_WORD;
         }, 1500);
       } catch {
-        onShowToast("拷贝失败");
+        onShowToast(`${COPY_WORD}失败`);
       }
       return;
     }
@@ -605,7 +608,8 @@ export function PaneCard({
     : (mockFileName ?? "空白栏");
   const displayPath = realDoc
     ? realDoc.path
-    : (mockFileName ?? "从左侧列表或 Finder 拖入文件");
+    : (mockFileName ??
+      (IS_WINDOWS ? "从左侧列表或文件资源管理器拖入文件" : "从左侧列表或 Finder 拖入文件"));
   const fileType = realDoc ? realDoc.fileType : (mockFile?.type ?? null);
   const sourceText = realDoc ? realDoc.content : mockFile?.src;
 
@@ -737,7 +741,7 @@ export function PaneCard({
                 key={m}
                 type="button"
                 className={effectiveMode === m ? "on" : ""}
-                title={m === "edit" ? "编辑模式（⌘E）" : label}
+                title={m === "edit" ? kb("编辑模式（⌘E）") : label}
                 onClick={(e) => {
                   e.stopPropagation();
                   onChangeMode(pane.id, m);
@@ -785,7 +789,7 @@ export function PaneCard({
         <button
           type="button"
           className="close"
-          title="关闭这一栏（⌘W）"
+          title={kb("关闭这一栏（⌘W）")}
           aria-label="关闭这一栏"
           onClick={(e) => {
             e.stopPropagation();
@@ -811,8 +815,10 @@ export function PaneCard({
             type="button"
             className={`btn save-btn${isDirty ? " primary" : ""}`}
             onClick={() => onSaveEdit(pane.id)}
+            title={IS_WINDOWS ? kb("保存（⌘S）") : undefined}
           >
-            保存 ⌘S
+            {/* Windows 按钮上不写快捷键，放到鼠标悬停提示里 */}
+            {IS_WINDOWS ? "保存" : "保存 ⌘S"}
           </button>
           <button
             type="button"
@@ -867,14 +873,16 @@ export function PaneCard({
             <div>
               空栏位
               <br />
-              按 ⌘O 打开文件，或直接把笔记从 Finder / 左侧列表拖进来
+              {IS_WINDOWS
+                ? kb("按 ⌘O 打开文件，或直接把笔记从文件资源管理器 / 左侧列表拖进来")
+                : "按 ⌘O 打开文件，或直接把笔记从 Finder / 左侧列表拖进来"}
             </div>
             <button
               type="button"
               className="btn"
               onClick={() => onOpenFileDialog(pane.id)}
             >
-              打开文件…（⌘O）
+              {IS_WINDOWS ? "打开文件…" : "打开文件…（⌘O）"}
             </button>
           </div>
         ) : effectiveMode === "edit" && realDoc && canEdit ? (
@@ -1013,7 +1021,8 @@ export function PaneCard({
         />
       )}
 
-      {statsText && effectiveMode === "preview" && (
+      {/* Windows 的字数在底部状态栏里 */}
+      {!IS_WINDOWS && statsText && effectiveMode === "preview" && (
         <div className="doc-stats" aria-label="字数和阅读时间">
           {statsText}
         </div>

@@ -1,3 +1,4 @@
+import { COPY_WORD } from "../app/platform";
 import hljs from "highlight.js";
 import { AppSettings, FileType } from "../types";
 
@@ -150,7 +151,7 @@ export function renderCodeToSafeHtml(
   const label = lang || lower || "code";
   const html = `<div class="code-block"><div class="code-header"><span class="code-lang">${escapeHtml(
     label,
-  )}</span><button type="button" class="code-copy" data-copy-code>拷贝</button></div><pre><code class="hljs${
+  )}</span><button type="button" class="code-copy" data-copy-code>${COPY_WORD}</button></div><pre><code class="hljs${
     lang ? ` language-${escapeHtml(lang)}` : ""
   }">${highlighted}</code></pre></div>`;
 

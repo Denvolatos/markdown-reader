@@ -152,7 +152,7 @@ body,
 }
 
 body {
-  font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", sans-serif;
   background: var(--bg-win);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
@@ -217,6 +217,63 @@ input:not([type]),
   width: 68px;
   height: 100%;
   flex: none;
+}
+
+/* Windows：没有红绿灯，不留占位；顶栏自己画，右侧贴着窗口按钮 */
+html[data-platform="windows"] .traffic-lights-spacer {
+  display: none;
+}
+
+html[data-platform="windows"] .titlebar {
+  height: 40px;
+  padding: 0 0 0 8px;
+}
+
+html[data-platform="windows"] .titlebar .crumb {
+  margin-left: 8px;
+}
+
+.win-controls {
+  display: flex;
+  align-self: stretch;
+  flex: none;
+  margin-left: 6px;
+}
+
+.win-btn {
+  width: 46px;
+  height: 100%;
+  border: none;
+  background: none;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  transition: background 0.1s;
+}
+
+.win-btn svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  shape-rendering: geometricPrecision;
+}
+
+.win-btn:hover {
+  background: var(--hover);
+}
+
+.win-btn.win-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.win-btn.win-close:active {
+  background: #c7372a;
+  color: #fff;
 }
 
 .ibtn {
@@ -1515,7 +1572,7 @@ body.reordering * {
   background: rgba(221, 51, 51, 0.08);
   padding: 1px 5px;
   border-radius: 4px;
-  font-family: "SF Mono", Menlo, monospace;
+  font-family: "SF Mono", Menlo, Consolas, monospace;
   font-size: 0.88em;
 }
 
@@ -2938,8 +2995,8 @@ html[data-glass="on"] #root {
   pointer-events: none;
 }
 
-/* 标题栏只留红绿灯和可拖动的空白 */
-.window.focus-mode .titlebar > :not(.traffic-lights-spacer):not(.grow) {
+/* 标题栏只留红绿灯（Windows 是右侧窗口按钮）和可拖动的空白 */
+.window.focus-mode .titlebar > :not(.traffic-lights-spacer):not(.grow):not(.win-controls) {
   visibility: hidden;
 }
 

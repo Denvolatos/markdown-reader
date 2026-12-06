@@ -1,3 +1,4 @@
+import { kb } from "../app/helpers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isSupportedSidebarExt } from "../fs/folderScanner";
 import { AppSettings, FolderIndex, IndexedFile } from "../types";
@@ -64,7 +65,7 @@ export function QuickOpenModal({
           className="qo-input"
           type="text"
           value={query}
-          placeholder="输入文件名或子路径筛选…（Enter 当前栏 / ⌘Enter 新开一栏）"
+          placeholder={kb("输入文件名或子路径筛选…（Enter 当前栏 / ⌘Enter 新开一栏）")}
           onChange={(e) => {
             setQuery(e.target.value);
             setSelectedIdx(0);

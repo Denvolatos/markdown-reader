@@ -64,7 +64,9 @@ export function filterFolderTree(
 }
 
 export async function scanFolder(rootPath: string): Promise<FolderIndex> {
-  const cleanRoot = rootPath.replace(/\/+$/, "") || "/";
+  let cleanRoot = rootPath.replace(/\/+$/, "") || "/";
+  // 盘符根目录（D:）要写成 D:/，否则 Windows 会当成「D 盘的当前文件夹」
+  if (/^[A-Za-z]:$/.test(cleanRoot)) cleanRoot += "/";
   const rootName = basename(cleanRoot) || cleanRoot;
   const allFiles: IndexedFile[] = [];
   const mdByStem: Record<string, string[]> = {};

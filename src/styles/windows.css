@@ -1,0 +1,610 @@
+/*
+ * Windows 外观（照 Windows 11 的习惯）
+ * 只在 html[data-platform="windows"] 下生效，Mac 版的样子一点不动。
+ * 原则：小圆角（控件 4px、浮层 8px）、细线代替阴影、选中用强调色短线、不用胶囊形。
+ */
+
+/* ---------- 颜色：浅色 / 深色用 Windows 默认强调色；护眼主题保留自己的配色 ---------- */
+html[data-platform="windows"] [data-theme="light"] {
+  --bg-win: #f3f3f3;
+  --border: #e5e5e5;
+  --accent: #005fb8;
+  --accent-soft: #e5f0fb;
+}
+
+html[data-platform="windows"] [data-theme="dark"] {
+  --bg-win: #202020;
+  --card: #272727;
+  --border: #333333;
+  --accent: #60cdff;
+  --accent-soft: #1f3a4d;
+}
+
+/* ---------- Mica（Windows 11）：顶栏和侧栏透出系统的 Mica 底色，内容区保持实色 ---------- */
+html[data-platform="windows"][data-mica="on"],
+html[data-platform="windows"][data-mica="on"] body,
+html[data-platform="windows"][data-mica="on"] .window {
+  background: transparent;
+}
+
+/* ---------- 字体：界面用 Segoe UI + 微软雅黑 ---------- */
+html[data-platform="windows"] body {
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  -webkit-font-smoothing: auto;
+}
+
+/* ---------- 滚动条：细、圆头、悬停才变明显 ---------- */
+html[data-platform="windows"] ::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+html[data-platform="windows"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html[data-platform="windows"] ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-dim) 45%, transparent);
+  border: 4px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+
+html[data-platform="windows"] ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-dim);
+  border-width: 3px;
+}
+
+html[data-platform="windows"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ---------- 按钮：小圆角矩形 + 细边框 ---------- */
+html[data-platform="windows"] .btn {
+  border-radius: 4px;
+  box-shadow: none;
+  border: 1px solid var(--border);
+  padding: 5px 14px;
+}
+
+html[data-platform="windows"] .btn:hover {
+  box-shadow: none;
+  background: color-mix(in srgb, var(--card) 92%, var(--text) 8%);
+}
+
+html[data-platform="windows"] .btn.primary,
+html[data-platform="windows"] .edit-bar .save-btn.primary,
+html[data-platform="windows"] .ud-actions .btn.primary {
+  border-color: var(--accent);
+}
+
+html[data-platform="windows"] .merge-back-pill {
+  border-radius: 4px;
+}
+
+html[data-platform="windows"] .ibtn,
+html[data-platform="windows"] .detach-btn,
+html[data-platform="windows"] .merge-btn,
+html[data-platform="windows"] .close {
+  border-radius: 4px;
+}
+
+/* ---------- 「文件 / 大纲」「源码 / 预览 / 编辑」：文字标签 + 强调色短线 ---------- */
+html[data-platform="windows"] .side-tabs {
+  margin: 2px 16px 8px;
+  padding: 0;
+  gap: 18px;
+  background: none;
+  border-radius: 0;
+  justify-content: flex-start;
+}
+
+html[data-platform="windows"] .side-tabs button,
+html[data-platform="windows"] .seg button {
+  flex: none;
+  position: relative;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 4px 0 6px;
+  color: var(--text-dim);
+}
+
+html[data-platform="windows"] .side-tabs button {
+  font-size: 13px;
+}
+
+html[data-platform="windows"] .side-tabs button:hover,
+html[data-platform="windows"] .seg button:hover {
+  color: var(--text);
+}
+
+html[data-platform="windows"] .side-tabs button.on,
+html[data-platform="windows"] .seg button.on {
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  font-weight: 600;
+}
+
+html[data-platform="windows"] .side-tabs button.on::after,
+html[data-platform="windows"] .seg button.on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 16px;
+  height: 3px;
+  margin-left: -8px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+html[data-platform="windows"] .seg {
+  background: none;
+  border-radius: 0;
+  padding: 0;
+  gap: 14px;
+}
+
+/* ---------- 侧栏列表：小圆角，打开的文件左侧一条强调色短竖线 ---------- */
+html[data-platform="windows"] .tree .file,
+html[data-platform="windows"] .outline-item,
+html[data-platform="windows"] .side-foot .row {
+  border-radius: 4px;
+}
+
+html[data-platform="windows"] .tree .file {
+  position: relative;
+}
+
+html[data-platform="windows"] .tree .file.open::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* ---------- 内容区：不再是悬浮卡片，而是左上角一个圆角的整块区域，栏与栏之间一条细线 ---------- */
+html[data-platform="windows"] .workspace,
+html[data-platform="windows"] .sidebar.hidden + .workspace {
+  padding: 0;
+  background: var(--card);
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  border-top-left-radius: 8px;
+  overflow: hidden;
+}
+
+html[data-platform="windows"] .sidebar.hidden + .workspace {
+  border-left: none;
+  border-top-left-radius: 0;
+}
+
+html[data-platform="windows"] .pane,
+html[data-platform="windows"] .pane.active {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 多栏时，当前栏顶部一条强调色细线，看得出哪一栏在用 */
+html[data-platform="windows"] .workspace:has(.gutter) .pane.active {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+html[data-platform="windows"] .split.row > .gutter {
+  width: 5px;
+  background: linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat;
+}
+
+html[data-platform="windows"] .split.col > .gutter {
+  height: 5px;
+  background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat;
+}
+
+html[data-platform="windows"] .split.row > .gutter::after {
+  left: 2px;
+  width: 1px;
+  top: 0;
+  bottom: 0;
+}
+
+html[data-platform="windows"] .split.col > .gutter::after {
+  top: 2px;
+  height: 1px;
+  left: 0;
+  right: 0;
+}
+
+/* 专注模式：当前栏占满，去掉顶部强调线 */
+html[data-platform="windows"] .window.focus-mode .pane.active {
+  box-shadow: none;
+}
+
+/* ---------- 右下角排列按钮 ---------- */
+html[data-platform="windows"] .fab-btn {
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--border), 0 2px 6px var(--shadow);
+}
+
+html[data-platform="windows"] .fab-pop {
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--border), 0 8px 16px var(--shadow);
+}
+
+html[data-platform="windows"] .lay {
+  border-radius: 4px;
+}
+
+/* ---------- 对话框和浮层：8px 圆角，阴影收一些 ---------- */
+html[data-platform="windows"] .quick-open,
+html[data-platform="windows"] .unsaved-dialog {
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.22);
+}
+
+html[data-platform="windows"] .drag-card-ghost {
+  border-radius: 8px;
+}
+
+html[data-platform="windows"] .toast {
+  border-radius: 4px;
+}
+
+html[data-platform="windows"] .settings .x,
+html[data-platform="windows"] .settings .nv,
+html[data-platform="windows"] .settings .search,
+html[data-platform="windows"] .qo-item {
+  border-radius: 4px;
+}
+
+/* 设置左侧当前分类：左边一条强调色短竖线 */
+html[data-platform="windows"] .settings .nv {
+  position: relative;
+}
+
+html[data-platform="windows"] .settings .nv.on::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 16px;
+  margin-top: -8px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* ---------- 设置：占满窗口的一页（照 Windows 11「设置」），不是浮在上面的对话框 ---------- */
+html[data-platform="windows"] .modal-bg {
+  top: 40px; /* 顶栏留着：窗口按钮还要能用 */
+  padding: 0;
+  background: var(--bg-win);
+}
+
+html[data-platform="windows"] .settings {
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+html[data-platform="windows"] .settings .sh {
+  height: 44px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 16px 0 12px;
+  border-bottom: none;
+}
+
+html[data-platform="windows"] .settings .sh .title {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+html[data-platform="windows"] .settings .back {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+}
+
+html[data-platform="windows"] .settings .back:hover {
+  background: var(--hover);
+}
+
+html[data-platform="windows"] .settings nav {
+  width: 280px;
+  border-right: none;
+  padding: 4px 12px 16px 16px;
+}
+
+html[data-platform="windows"] .settings .search {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-bottom-color: color-mix(in srgb, var(--text-dim) 60%, transparent);
+  padding: 6px 10px;
+  margin-bottom: 12px;
+}
+
+html[data-platform="windows"] .settings .search:focus-within {
+  border-bottom: 2px solid var(--accent);
+  padding-bottom: 5px;
+}
+
+html[data-platform="windows"] .settings .nv {
+  padding: 8px 12px;
+  gap: 14px;
+}
+
+html[data-platform="windows"] .settings .nv.on {
+  background: var(--hover);
+  font-weight: 600;
+}
+
+html[data-platform="windows"] .settings .nsep {
+  background: none;
+  margin: 6px 0;
+}
+
+/* 右边：大标题 + 一张张选项卡片 */
+html[data-platform="windows"] .settings .content {
+  padding: 4px 36px 40px 20px;
+}
+
+html[data-platform="windows"] .settings .sec {
+  max-width: 1000px;
+}
+
+html[data-platform="windows"] .settings .sec h3 {
+  font-size: 28px;
+  font-weight: 600;
+  margin: 0 0 20px;
+}
+
+html[data-platform="windows"] .settings.searching .sec h3 {
+  font-size: 20px;
+  margin: 24px 0 12px;
+}
+
+html[data-platform="windows"] .settings .rw {
+  min-height: 68px;
+  padding: 14px 20px;
+  margin-bottom: 4px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+html[data-platform="windows"] .settings .rw:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+html[data-platform="windows"] .settings .rw .nm {
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+
+html[data-platform="windows"] .settings .rw .ds {
+  font-size: 12px;
+}
+
+/* 快捷键分组标题 */
+html[data-platform="windows"] .settings .kgroup-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 20px 0 8px;
+}
+
+html[data-platform="windows"] .settings .kgroup .rw {
+  min-height: 48px;
+  padding: 10px 20px;
+  margin-bottom: 2px;
+}
+
+html[data-platform="windows"] .settings select {
+  min-width: 160px;
+  padding: 6px 10px;
+}
+
+/* ---------- 设置里的控件 ---------- */
+html[data-platform="windows"] .settings .sbtn,
+html[data-platform="windows"] .settings select {
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+html[data-platform="windows"] .settings .sbtn:hover,
+html[data-platform="windows"] .settings select:hover {
+  background: color-mix(in srgb, var(--card) 92%, var(--text) 8%);
+}
+
+html[data-platform="windows"] .settings .sseg {
+  border-radius: 4px;
+}
+
+html[data-platform="windows"] .settings .sseg button {
+  border-radius: 3px;
+}
+
+html[data-platform="windows"] .settings kbd,
+html[data-platform="windows"] .settings .tag {
+  border-radius: 4px;
+}
+
+/* 开关照 Windows 11：关着是空心框 + 灰色小圆点，开着是强调色实心 + 白色圆点 */
+html[data-platform="windows"] .settings .sw {
+  width: 40px;
+  height: 20px;
+  background: transparent;
+  border: 1px solid var(--text-dim);
+}
+
+html[data-platform="windows"] .settings .sw::after {
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  background: var(--text-dim);
+  box-shadow: none;
+  transition: left 0.15s, width 0.15s;
+}
+
+html[data-platform="windows"] .settings .sw.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+html[data-platform="windows"] .settings .sw.on::after {
+  left: 23px;
+  background: #fff;
+}
+
+html[data-platform="windows"] [data-theme="dark"] .settings .sw.on::after {
+  background: #000;
+}
+
+/* 顶栏的软件名：灰色小字，跟 Windows 自带软件一样 */
+html[data-platform="windows"] .titlebar .crumb {
+  font-size: 12px;
+}
+
+/* ---------- 底部状态栏（代替 Mac 版右下角的悬浮按钮和每栏左下角的字数） ---------- */
+.statusbar {
+  height: 28px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px 0 14px;
+  font-size: 12px;
+  color: var(--text-dim);
+  border-top: 1px solid var(--border);
+  user-select: none;
+}
+
+.statusbar .grow {
+  height: auto;
+}
+
+.statusbar .sb-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusbar .sb-btn {
+  height: 22px;
+  min-width: 26px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+}
+
+.statusbar .sb-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.statusbar .sb-btn.on {
+  background: var(--sel);
+  color: var(--text);
+}
+
+.statusbar .sb-zoom {
+  min-width: 44px;
+  font-variant-numeric: tabular-nums;
+}
+
+.statusbar .sb-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 6px;
+  background: var(--border);
+}
+
+/* 专注模式下状态栏也收起来 */
+.window.focus-mode .statusbar {
+  display: none;
+}
+
+/* ---------- 侧栏的细线图标 ---------- */
+html[data-platform="windows"] .ico {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--text-dim);
+}
+
+html[data-platform="windows"] .ico.chev {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.12s;
+}
+
+html[data-platform="windows"] .tree .folder {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+html[data-platform="windows"] .tree .folder .fname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-platform="windows"] .tree .file {
+  justify-content: flex-start;
+  gap: 7px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+/* 文件行没有展开箭头，往右挪到和文件夹图标对齐 */
+html[data-platform="windows"] .tree .file {
+  margin-left: 17px;
+}
+
+html[data-platform="windows"] .side-head .side-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+html[data-platform="windows"] .side-foot .row .ico {
+  color: var(--text);
+}
+
+/* ---------- 代码块、表格等阅读内容里的圆角也收小一点 ---------- */
+html[data-platform="windows"] .code-block,
+html[data-platform="windows"] .md pre,
+html[data-platform="windows"] .callout,
+html[data-platform="windows"] .frontmatter-bar {
+  border-radius: 6px;
+}

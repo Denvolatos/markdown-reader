@@ -16,7 +16,27 @@ export function resolveTheme(mode: ThemeMode, systemDark: boolean): ResolvedThem
   return mode;
 }
 
-export const IS_MACOS = /mac/i.test(navigator.platform || navigator.userAgent);
+import { IS_MACOS, IS_WINDOWS } from "./platform";
+export { COPY_WORD, IS_MACOS, IS_WINDOWS } from "./platform";
+
+/**
+ * 快捷键显示：界面文字里的 Mac 写法（⌘O、⇧⌘O）在 Windows 上换成 Ctrl+O、Ctrl+Shift+O。
+ * Mac 上原样返回，不动。
+ */
+export function kb(text: string): string {
+  if (!IS_WINDOWS) return text;
+  // 「⌘ + 单击」这类修饰键单独出现的写法
+  text = text.replace(/⌘(?= \+ )/g, "Ctrl");
+  return text.replace(/([⌃⌥⇧⌘]+)([^\s，。）)、…]|$)/g, (_m, mods: string, key: string) => {
+    // ⌃⌘1/2/3（排列）在 Windows 上是 Ctrl+Alt+数字
+    const ctrl = mods.includes("⌘") || mods.includes("⌃");
+    const alt = mods.includes("⌥") || (mods.includes("⌃") && mods.includes("⌘"));
+    const shift = mods.includes("⇧");
+    const parts = [ctrl ? "Ctrl" : "", alt ? "Alt" : "", shift ? "Shift" : ""].filter(Boolean);
+    const k = key === "−" ? "-" : key;
+    return parts.join("+") + (k ? "+" + k : "");
+  });
+}
 
 export function nativeDragPosToClient(
   x: number,
@@ -69,15 +89,41 @@ export const LINE_HEIGHT_CSS: Record<AppSettings["lineHeight"], string> = {
 };
 
 export const BODY_FONT_CSS: Record<BodyFont, string> = {
-  pingfang: '-apple-system, "PingFang SC", "Helvetica Neue", sans-serif',
+  pingfang: IS_WINDOWS
+    ? '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif'
+    : '-apple-system, "PingFang SC", "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", sans-serif',
   songti: '"Songti SC", "STSong", SimSun, serif',
-  lxgw: '"LXGW WenKai", "Kaiti SC", STKaiti, serif',
+  lxgw: '"LXGW WenKai", "Kaiti SC", STKaiti, KaiTi, serif',
 };
 
-export const CODE_FONT_CSS: Record<CodeFont, string> = {
-  "sf-mono": '"SF Mono", Menlo, monospace',
-  menlo: 'Menlo, "SF Mono", monospace',
-  jetbrains: '"JetBrains Mono", "SF Mono", Menlo, monospace',
+/** 系统的文件管理器叫法（界面提示里用） */
+export const FILE_MANAGER = IS_WINDOWS ? "文件资源管理器" : "Finder";
+
+// Windows 没有 SF Mono / Menlo：同一个设置值在 Windows 上换成系统自带的 Consolas / Cascadia Mono，
+// 设置项的值不变，Mac 和 Windows 共用一份设置文件也不会乱
+export const CODE_FONT_CSS: Record<CodeFont, string> = IS_WINDOWS
+  ? {
+      "sf-mono": 'Consolas, "Cascadia Mono", monospace',
+      menlo: '"Cascadia Mono", Consolas, monospace',
+      jetbrains: '"JetBrains Mono", Consolas, monospace',
+    }
+  : {
+      "sf-mono": '"SF Mono", Menlo, Consolas, monospace',
+      menlo: 'Menlo, "SF Mono", Consolas, monospace',
+      jetbrains: '"JetBrains Mono", "SF Mono", Menlo, Consolas, monospace',
+    };
+
+/** 设置里字体选项的名字：同一个值在两个系统上显示各自真实用到的字体 */
+export const BODY_FONT_LABEL: Record<BodyFont, string> = {
+  pingfang: IS_WINDOWS ? "微软雅黑（系统默认）" : "苹方（系统默认）",
+  songti: "宋体",
+  lxgw: "霞鹜文楷",
+};
+
+export const CODE_FONT_LABEL: Record<CodeFont, string> = {
+  "sf-mono": IS_WINDOWS ? "Consolas（系统默认）" : "SF Mono",
+  menlo: IS_WINDOWS ? "Cascadia Mono" : "Menlo",
+  jetbrains: "JetBrains Mono",
 };
 
 export function isPaneDirty(pane: PaneState): boolean {
@@ -90,6 +136,13 @@ export function isPaneDirty(pane: PaneState): boolean {
 }
 
 let paneSeq = 2;
+
+/** 恢复上次的栏时登记它的编号（pane-N），让 nextPaneId 从更大的数开始 */
+export function reservePaneId(id: string): void {
+  const m = /^pane-(\d+)$/.exec(id);
+  if (m) paneSeq = Math.max(paneSeq, Number(m[1]));
+}
+
 export function nextPaneId(): string {
   paneSeq += 1;
   return `pane-${paneSeq}`;

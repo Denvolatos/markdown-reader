@@ -5,7 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { useCallback, useEffect } from "react";
-import { isPaneDirty } from "../app/helpers";
+import { isPaneDirty, kb } from "../app/helpers";
 import type { UnsavedChoice } from "../components/UnsavedModal";
 import { getExtension, renderCodeToSafeHtml } from "../fs/fileTypes";
 import {
@@ -174,7 +174,7 @@ export function usePaneEditing({
       const target = panesRef.current.find((p) => p.id === paneId);
       if (!target) return;
       if (!target.doc) {
-        showToast("示例文件仅供预览，请先按 ⌘O 打开真实笔记后再编辑");
+        showToast(kb("示例文件仅供预览，请先按 ⌘O 打开真实笔记后再编辑"));
         return;
       }
       if (!["md", "txt", "code", "html"].includes(target.doc.fileType)) {
@@ -313,7 +313,7 @@ export function usePaneEditing({
       );
       panesRef.current = nextPanes;
       setPanes(nextPanes);
-      showToast("已保留你的修改，按 ⌘S 将覆盖磁盘文件");
+      showToast(kb("已保留你的修改，按 ⌘S 将覆盖磁盘文件"));
     },
     [showToast],
   );

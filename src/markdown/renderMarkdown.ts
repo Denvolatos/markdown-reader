@@ -1,3 +1,4 @@
+import { COPY_WORD } from "../app/platform";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { exists } from "@tauri-apps/plugin-fs";
 import DOMPurify from "dompurify";
@@ -211,7 +212,7 @@ export function renderMarkdownToSafeHtml(
       ? `<span class="code-lang">${escapeHtml(rawLang)}</span>`
       : `<span class="code-lang">code</span>`;
 
-    return `<div class="code-block"${srcLine}><div class="code-header">${langBadge}<button type="button" class="code-copy" data-copy-code>拷贝</button></div><pre><code class="hljs${
+    return `<div class="code-block"${srcLine}><div class="code-header">${langBadge}<button type="button" class="code-copy" data-copy-code>${COPY_WORD}</button></div><pre><code class="hljs${
       rawLang ? ` language-${escapeHtml(rawLang)}` : ""
     }">${highlighted}</code></pre></div>\n`;
   };
@@ -257,7 +258,7 @@ export function renderMarkdownToSafeHtml(
     md.renderer.rules.heading_close ||
     ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
   md.renderer.rules.heading_close = (tokens, idx, options, env, self) =>
-    '<button type="button" class="heading-link" data-heading-link title="拷贝链接到这一节" aria-label="拷贝链接到这一节">#</button>' +
+    `<button type="button" class="heading-link" data-heading-link title="${COPY_WORD}链接到这一节" aria-label="${COPY_WORD}链接到这一节">#</button>` +
     defaultHeadingClose(tokens, idx, options, env, self);
 
   md.use(mathPlugin);

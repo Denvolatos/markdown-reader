@@ -4,6 +4,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import { kb } from "./helpers";
 import { clampFontSize } from "../store/settingsStore";
 import type {
   AppSettings,
@@ -213,7 +214,7 @@ export function runMenuAction(actionId: string, ctx: MenuActionContext): void {
         break;
       case "go:gotofile":
         if (!folderIndexRef.current) {
-          showToast("请先按 ⇧⌘O 打开一个文件夹");
+          showToast(kb("请先按 ⇧⌘O 打开一个文件夹"));
         } else {
           setQuickOpenOpen(true);
         }

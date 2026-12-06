@@ -1,3 +1,8 @@
+import { IS_WINDOWS, kb } from "../app/helpers";
+import { ChevronIcon, FileIcon, FolderIcon, GearIcon } from "./Icons";
+
+/** Windows：操作说明不常驻界面，放进文件的鼠标悬停提示 */
+const OPEN_HINT = "单击：在当前栏打开；Ctrl + 单击：在新栏打开";
 import { ReactNode, useState } from "react";
 import { FolderEntryNode, FolderIndex, TreeGroup } from "../types";
 
@@ -64,8 +69,17 @@ export function Sidebar({
                 }
               }}
             >
-              {isCollapsed ? "▸ " : "▾ "}
-              {node.name}
+              {IS_WINDOWS ? (
+                <>
+                  <ChevronIcon open={!isCollapsed} />
+                  <FolderIcon />
+                </>
+              ) : isCollapsed ? (
+                "▸ "
+              ) : (
+                "▾ "
+              )}
+              {IS_WINDOWS ? <span className="fname">{node.name}</span> : node.name}
             </div>
             {!isCollapsed &&
               node.children &&
@@ -83,7 +97,7 @@ export function Sidebar({
           className={`file${activeRealPath === node.path ? " open" : ""}`}
           style={{ paddingLeft: 12 + depth * 14 }}
           data-file-path={node.path}
-          title={node.relPath}
+          title={IS_WINDOWS ? `${node.relPath}\n${OPEN_HINT}` : node.relPath}
           draggable
           onDragStart={(e) => {
             onStartRealDrag(node.path);
@@ -100,8 +114,9 @@ export function Sidebar({
             }
           }}
         >
+          {IS_WINDOWS && <FileIcon ext={ext} />}
           <span className="fname">{stem}</span>
-          {ext && <span className="ext">{ext}</span>}
+          {ext && !IS_WINDOWS && <span className="ext">{ext}</span>}
         </div>
       );
     });
@@ -133,11 +148,12 @@ export function Sidebar({
             className="side-title"
             title={folderIndex ? folderIndex.rootPath : "还没有打开文件夹"}
           >
-            📁 {folderIndex ? folderIndex.rootName : "文件列表"}
+            {IS_WINDOWS ? <FolderIcon /> : "📁 "}
+            {folderIndex ? folderIndex.rootName : "文件列表"}
           </span>
           <span
             className="chg"
-            title="打开其他文件夹（⇧⌘O）"
+            title={kb("打开其他文件夹（⇧⌘O）")}
             onClick={onChangeFolderClick}
             role="button"
             tabIndex={0}
@@ -164,7 +180,7 @@ export function Sidebar({
             <div className="tree-empty">
               还没有打开文件夹
               <br />
-              点上方「打开」或按 ⇧⌘O 选择一个笔记文件夹
+              {kb("点上方「打开」或按 ⇧⌘O 选择一个笔记文件夹")}
             </div>
           ) : (
             tree.map((group) => {
@@ -182,8 +198,17 @@ export function Sidebar({
                       }
                     }}
                   >
-                    {isCollapsed ? "▸ " : "▾ "}
-                    {group.folder}
+                    {IS_WINDOWS ? (
+                      <>
+                        <ChevronIcon open={!isCollapsed} />
+                        <FolderIcon />
+                      </>
+                    ) : isCollapsed ? (
+                      "▸ "
+                    ) : (
+                      "▾ "
+                    )}
+                    {IS_WINDOWS ? <span className="fname">{group.folder}</span> : group.folder}
                   </div>
                   {!isCollapsed && (
                     <div className="kids">
@@ -196,6 +221,7 @@ export function Sidebar({
                           <div
                             key={name}
                             className={`file${activeFile === name ? " open" : ""}`}
+                            title={IS_WINDOWS ? `${name}\n${OPEN_HINT}` : undefined}
                             draggable
                             onDragStart={(e) => {
                               onStartMockDrag(name);
@@ -214,8 +240,9 @@ export function Sidebar({
                               }
                             }}
                           >
+                            {IS_WINDOWS && <FileIcon ext={ext} />}
                             <span className="fname">{stem}</span>
-                            <span className="ext">{ext}</span>
+                            {!IS_WINDOWS && <span className="ext">{ext}</span>}
                           </div>
                         );
                       })}
@@ -231,7 +258,7 @@ export function Sidebar({
         )}
 
         <div className="side-foot">
-          <div className="tip">单击：在当前栏打开　⌘ + 单击：在新栏打开</div>
+          {!IS_WINDOWS && <div className="tip">{kb("单击：在当前栏打开　⌘ + 单击：在新栏打开")}</div>}
           <div
             className="row"
             onClick={onOpenSettings}
@@ -241,7 +268,14 @@ export function Sidebar({
               if (e.key === "Enter" || e.key === " ") onOpenSettings();
             }}
           >
-            ⚙︎　设置
+            {IS_WINDOWS ? (
+              <>
+                <GearIcon />
+                设置
+              </>
+            ) : (
+              "⚙︎　设置"
+            )}
           </div>
         </div>
       </div>

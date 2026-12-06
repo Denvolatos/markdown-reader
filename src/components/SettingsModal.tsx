@@ -1,3 +1,4 @@
+import { BODY_FONT_LABEL, CODE_FONT_LABEL, FILE_MANAGER, IS_WINDOWS, kb } from "../app/helpers";
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
@@ -52,6 +53,7 @@ interface DefaultAppStatus {
 }
 
 interface SystemInfo {
+  os_name?: string;
   os_version: string;
   arch: string;
   chip: string;
@@ -237,6 +239,19 @@ function Seg<T extends string | number>({
   options: Array<[T, string]>;
   onPick: (v: T) => void;
 }) {
+  // Windows 11 的多选一一般用下拉框，不用 Mac 那种分段按钮
+  if (IS_WINDOWS) {
+    const idx = options.findIndex(([v]) => v === value);
+    return (
+      <select value={idx} onChange={(e) => onPick(options[Number(e.target.value)][0])}>
+        {options.map(([v, label], i) => (
+          <option key={String(v)} value={i}>
+            {label}
+          </option>
+        ))}
+      </select>
+    );
+  }
   return (
     <div className="sseg">
       {options.map(([v, label]) => (
@@ -299,7 +314,7 @@ export function SettingsModal({
     try {
       await invoke("set_as_default_app");
       refreshDefaultStatus();
-      onShowToast("已设为 .md 文件的默认打开程序");
+      onShowToast(IS_WINDOWS ? "已打开系统设置，请在里面选择 .md 的默认应用" : "已设为 .md 文件的默认打开程序");
     } catch (err) {
       onShowToast(`设置失败：${String(err)}`);
     }
@@ -334,7 +349,7 @@ export function SettingsModal({
   const copySystemInfo = async () => {
     const lines = [
       `Markdown 阅读器 ${version || "未知版本"}`,
-      `macOS ${sysInfo?.os_version || "未知"}（${sysInfo?.arch || "未知架构"}）`,
+      `${sysInfo?.os_name || "macOS"} ${sysInfo?.os_version || "未知"}（${sysInfo?.arch || "未知架构"}）`,
       sysInfo?.chip ? `芯片：${sysInfo.chip}` : "",
     ].filter(Boolean);
     try {
@@ -360,7 +375,9 @@ export function SettingsModal({
     </button>
   );
 
-  const defaultDesc = defaultStatus
+  const defaultDesc = IS_WINDOWS
+    ? "Windows 要在系统设置里自己选：点右边按钮打开「默认应用」，找到 .md，选「Markdown 阅读器」。"
+    : defaultStatus
     ? defaultStatus.is_default
       ? "已是 .md 文件的默认打开程序，在 Finder 里双击就会用它打开。"
       : `现在 .md 文件由「${defaultStatus.current ?? "其他程序"}」打开。点右边按钮改成本软件。`
@@ -444,7 +461,7 @@ export function SettingsModal({
     {
       sec: "look",
       name: "字号",
-      desc: "正文文字大小。也可以用 ⌘+ / ⌘− 临时调整，⌘0 回到这里设的大小。",
+      desc: kb("正文文字大小。也可以用 ⌘+ / ⌘− 临时调整，⌘0 回到这里设的大小。"),
       keywords: "字体大小 放大 缩小",
       control: (
         <div className="step">
@@ -477,9 +494,11 @@ export function SettingsModal({
       desc: "预览模式下正文用的字体。",
       control: (
         <select value={settings.bodyFont} onChange={(e) => set({ bodyFont: e.target.value as BodyFont })}>
-          <option value="pingfang">苹方（系统默认）</option>
-          <option value="songti">宋体</option>
-          <option value="lxgw">霞鹜文楷</option>
+          {(Object.keys(BODY_FONT_LABEL) as BodyFont[]).map((k) => (
+            <option key={k} value={k}>
+              {BODY_FONT_LABEL[k]}
+            </option>
+          ))}
         </select>
       ),
     },
@@ -489,9 +508,11 @@ export function SettingsModal({
       desc: "源码模式、编辑模式和代码块用的等宽字体。",
       control: (
         <select value={settings.codeFont} onChange={(e) => set({ codeFont: e.target.value as CodeFont })}>
-          <option value="sf-mono">SF Mono</option>
-          <option value="menlo">Menlo</option>
-          <option value="jetbrains">JetBrains Mono</option>
+          {(Object.keys(CODE_FONT_LABEL) as CodeFont[]).map((k) => (
+            <option key={k} value={k}>
+              {CODE_FONT_LABEL[k]}
+            </option>
+          ))}
         </select>
       ),
     },
@@ -624,7 +645,7 @@ export function SettingsModal({
     },
     {
       sec: "file",
-      name: "在 Finder 中双击文件时",
+      name: `在${FILE_MANAGER}中双击文件时`,
       desc: "软件已经开着时，双击的新文件用什么方式打开。",
       control: (
         <select
@@ -682,7 +703,7 @@ export function SettingsModal({
         <span className="ok-badge">✓ 已是默认</span>
       ) : (
         <button type="button" className="sbtn" onClick={() => void setAsDefault()}>
-          设为默认
+          {IS_WINDOWS ? "打开系统设置" : "设为默认"}
         </button>
       ),
     },
@@ -733,7 +754,7 @@ export function SettingsModal({
             void invoke("reveal_settings_file").catch((e) => onShowToast(String(e)))
           }
         >
-          在 Finder 中显示
+          在{FILE_MANAGER}中显示
         </button>
       ),
     },
@@ -772,12 +793,12 @@ export function SettingsModal({
     g.items.map(([name, keys]) => ({
       sec: "key" as SettingsSectionId,
       name,
-      desc: keys.join(" "),
+      desc: keys.map(kb).join(" "),
       keywords: g.title,
       control: (
         <span className="kbds">
           {keys.map((k) => (
-            <kbd key={k}>{k}</kbd>
+            <kbd key={k}>{kb(k)}</kbd>
           ))}
         </span>
       ),
@@ -816,7 +837,7 @@ export function SettingsModal({
                   control: (
                     <span className="kbds">
                       {keys.map((k) => (
-                        <kbd key={k}>{k}</kbd>
+                        <kbd key={k}>{kb(k)}</kbd>
                       ))}
                     </span>
                   ),
@@ -828,7 +849,7 @@ export function SettingsModal({
       );
     }
     const list = (id === "key" ? keyRows : rows).filter(
-      (r) => r.sec === id && (isSearching || !r.hidden) && matches(r),
+      (r) => !(IS_WINDOWS && r.name === "液态玻璃") && r.sec === id && (isSearching || !r.hidden) && matches(r),
     );
     if (list.length === 0) return null;
     return (
@@ -866,7 +887,7 @@ export function SettingsModal({
           <div className="about-name">Markdown 阅读器</div>
           <div className="about-ver">版本 {version || "—"}</div>
           <div className="about-desc">
-            轻量的 Mac 笔记阅读器：公式、表格、双链、多栏并排，文件一改就自动刷新。
+            轻量的 {IS_WINDOWS ? "Windows" : "Mac"} 笔记阅读器：公式、表格、双链、多栏并排，文件一改就自动刷新。
           </div>
         </div>
       </div>
@@ -916,7 +937,7 @@ export function SettingsModal({
           <div className="nm">系统信息</div>
           <div className="ds">
             {sysInfo
-              ? `macOS ${sysInfo.os_version}（${sysInfo.arch}）${sysInfo.chip ? ` · ${sysInfo.chip}` : ""}`
+              ? `${sysInfo.os_name || "macOS"} ${sysInfo.os_version}（${sysInfo.arch}）${sysInfo.chip ? ` · ${sysInfo.chip}` : ""}`
               : "读取中…"}
           </div>
         </div>
@@ -963,12 +984,24 @@ export function SettingsModal({
       }}
     >
       <div className={`settings${isSearching ? " searching" : ""}`}>
-        <div className="sh">
-          <span className="title">设置</span>
-          <button type="button" className="x" title="关闭" aria-label="关闭设置" onClick={onClose}>
-            ✕
-          </button>
-        </div>
+        {IS_WINDOWS ? (
+          // Windows：设置是占满窗口的一页，左上角「← 设置」返回（Esc 也行）
+          <div className="sh">
+            <button type="button" className="back" title="返回（Esc）" aria-label="返回" onClick={onClose}>
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M13 8H3M7 4L3 8l4 4" />
+              </svg>
+            </button>
+            <span className="title">设置</span>
+          </div>
+        ) : (
+          <div className="sh">
+            <span className="title">设置</span>
+            <button type="button" className="x" title="关闭" aria-label="关闭设置" onClick={onClose}>
+              ✕
+            </button>
+          </div>
+        )}
 
         <div className="sb">
           <nav>
