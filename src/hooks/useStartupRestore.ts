@@ -5,7 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { useEffect } from "react";
-import type { DetachedPaneInit } from "../app/helpers";
+import { nextPaneId, reservePaneId, type DetachedPaneInit } from "../app/helpers";
 import { MOCK_FILES } from "../data/mockData";
 import { detectFileType } from "../fs/fileTypes";
 import { scanFolder } from "../fs/folderScanner";
@@ -193,9 +193,15 @@ export function useStartupRestore({
         }
 
         if (workspace.panes.length > 0) {
+          // 恢复的栏占着这些编号，之后新开的栏要从它们后面编，否则会撞号（两栏同时显示为当前栏）。
+          // 以前撞号时存下的重复编号，这里换成新编号
+          const usedIds = new Set<string>();
+          for (const saved of workspace.panes) if (saved.id) reservePaneId(saved.id);
           const built = await Promise.all(
             workspace.panes.map(async (saved, idx) => {
-              const id = saved.id || `pane-restored-${idx + 1}`;
+              let id = saved.id || `pane-restored-${idx + 1}`;
+              if (usedIds.has(id)) id = nextPaneId();
+              usedIds.add(id);
               scrollRatiosRef.current[id] = saved.scrollRatio || 0;
                 if (saved.path) {
                   try {
