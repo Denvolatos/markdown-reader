@@ -89,6 +89,29 @@ try:
     c1=qa.mp(op="click_in_pane", index=0, selector="sup.footnote-ref a")["data"]["clickResult"]
     c2=qa.mp(op="click_in_pane", index=0, selector="a.footnote-backref")["data"]["clickResult"]
     rec("脚注跳转", c1["afterTop"]>c1["beforeTop"]+500 and c2["afterTop"]<c1["afterTop"]-500, f"{c1['beforeTop']}→{c1['afterTop']}→{c2['afterTop']}")
+
+    # 拖文件三分区：一栏左（上）1/4 在前面新开、中间在这一栏打开、右（下）1/4 在后面新开
+    for lay in ["row","col"]:
+        qa.mp(op="set_layout", layout=lay)
+        d=qa.mp(op="open_files_in_panes", items=[{"filename":f,"mode":"preview"} for f in ["渲染测试.md","关联笔记.md"]])["data"]
+        r=d["rects"][1]
+        k=1 if d["isMacOs"] else d["dpr"]  # Windows 的拖放坐标是物理像素
+        def at(frac):
+            if lay=="col": return {"x": k*(r["left"]+r["width"]//2), "y": k*(r["top"]+int(r["height"]*frac))}
+            return {"x": k*(r["left"]+int(r["width"]*frac)), "y": k*(r["top"]+r["height"]//2)}
+        zones=[qa.mp(op="simulate_native_drop", paths=[], position=at(f))["data"]["resolvedTarget"]["zone"] for f in (0.1,0.5,0.9)]
+        qa.mp(op="simulate_native_drop", paths=[os.path.join(T,"双链入口.md")], position=at(0.1)); time.sleep(0.3)
+        n=names(qa.mp(op="set_layout", layout=lay)["data"])
+        rec(f"拖文件三分区（{lay}）", zones==["before","here","new"] and n==["渲染测试.md","双链入口.md","关联笔记.md"], f"{zones} {n}")
+
+    # 四宫格里关掉一栏，挪了位置的栏不跳回开头
+    qa.mp(op="set_layout", layout="grid")
+    qa.mp(op="open_files_in_panes", items=[{"filename":f,"mode":"preview"} for f in ["纯文本示例.txt","第三批功能测试.md","渲染测试.md"]]); time.sleep(0.6)
+    qa.mp(op="scroll_pane_to", index=2, top=300); time.sleep(0.3)
+    qa.mp(op="close_pane_at", index=0); time.sleep(0.6)
+    fs=qa.mp(op="set_layout", layout="grid")["data"]["formatStates"]
+    rec("四宫格挪位不跳回开头", fs[1]["scrollTop"]>100, f"scrollTop={fs[1]['scrollTop']}")
+    qa.mp(op="set_layout", layout="row")
 finally:
     open(F,"w").write(orig)
 print("\n结果：", "全部通过" if not fails else f"{len(fails)} 项失败：{fails}")

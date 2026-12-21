@@ -50,6 +50,7 @@ export interface DevBridgeSnapshot {
       targetPaneId?: string;
       openInNewPane?: boolean;
       insertAfterPaneId?: string;
+      insertBeforePaneId?: string;
       heading?: string;
       pushHistory?: boolean;
     },
@@ -202,7 +203,7 @@ export function useDevBridge({
               : [];
             const targetIdx =
               typeof cmd.targetIndex === "number" ? cmd.targetIndex : 0;
-            const zone = (cmd.zone as "here" | "new" | "empty") ?? "here";
+            const zone = (cmd.zone as "here" | "before" | "new" | "empty") ?? "here";
             const targetPane = snap?.panes[targetIdx] ?? null;
             await snap?.applyDroppedPaths(paths, {
               targetPaneId: targetPane?.id ?? null,
@@ -554,6 +555,38 @@ export function useDevBridge({
               afterTop: body?.scrollTop ?? 0,
               text: el?.textContent ?? "",
             };
+          } else if (op === "pdf_text_layer_probe") {
+            // 看 PDF 文字层的实际结构：每个字块的位置大小、底板有没有
+            const pIdx = typeof cmd.index === "number" ? cmd.index : 0;
+            const pageNo = typeof cmd.page === "number" ? cmd.page : 1;
+            const paneEl = document.querySelectorAll<HTMLElement>(".pane[data-pane-id]")[pIdx];
+            const layer = paneEl?.querySelectorAll<HTMLElement>(".textLayer")[pageNo - 1];
+            const lr = layer?.getBoundingClientRect();
+            const spans = [...(layer?.querySelectorAll<HTMLElement>("span") ?? [])].slice(0, Number(cmd.limit ?? 40));
+            clickResult = {
+              found: !!layer,
+              beforeTop: 0,
+              afterTop: 0,
+              text: JSON.stringify({
+                layer: lr && { w: Math.round(lr.width), h: Math.round(lr.height), style: layer?.getAttribute("style") },
+                endOfContent: layer?.querySelectorAll(".endOfContent").length ?? 0,
+                layerUserSelect: layer ? getComputedStyle(layer).userSelect : null,
+                spans: spans.map((sp) => {
+                  const r = sp.getBoundingClientRect();
+                  const cs = getComputedStyle(sp);
+                  return {
+                    t: (sp.textContent ?? "").slice(0, 24),
+                    x: Math.round(r.left - (lr?.left ?? 0)),
+                    y: Math.round(r.top - (lr?.top ?? 0)),
+                    w: Math.round(r.width),
+                    h: Math.round(r.height),
+                    fs: cs.fontSize,
+                    tf: cs.transform,
+                    st: sp.getAttribute("style"),
+                  };
+                }),
+              }),
+            };
           } else if (op === "scroll_pane_to") {
             const pIdx = typeof cmd.index === "number" ? cmd.index : 0;
             const body = document
@@ -750,6 +783,12 @@ export function useDevBridge({
                   graphOpenBtnCount:
                     el?.querySelectorAll("button[data-open-obsidian]").length ?? 0,
                   pdfFollowThemeActive: !!pdfEl?.classList.contains("pdf-follow-theme"),
+                  // 这一栏滚到哪了（测「重排后会不会跳回开头」）
+                  scrollTop: el?.querySelector<HTMLElement>(".pane-body")?.scrollTop ?? null,
+                  scrollMax: (() => {
+                    const b = el?.querySelector<HTMLElement>(".pane-body");
+                    return b ? b.scrollHeight - b.clientHeight : null;
+                  })(),
                 };
               }),
               outlineState: {
