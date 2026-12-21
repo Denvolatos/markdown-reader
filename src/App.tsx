@@ -408,6 +408,8 @@ export function App() {
         const targetExists = prev.some((p) => p.id === targetId);
         const effectiveId = targetExists ? targetId : prev[0].id;
 
+        // 换了文件，这一栏记的滚动位置作废，免得之后被重新创建时滚到旧文件的位置
+        delete scrollRatiosRef.current[effectiveId];
         const nextPanes = prev.map((p) => {
           if (p.id !== effectiveId) return p;
           const shouldPush = options?.pushHistory !== false;
@@ -1099,6 +1101,7 @@ export function App() {
       if (!(await guardPaneDirty(effectiveId))) return;
 
       const prev = panesRef.current;
+      delete scrollRatiosRef.current[effectiveId];
       const nextPanes = prev.map((p) =>
         p.id === effectiveId
           ? {
@@ -1774,6 +1777,7 @@ export function App() {
       <PaneCard
         key={pane.id}
         pane={pane}
+        initialScrollRatio={scrollRatiosRef.current[pane.id]}
         isActive={pane.id === activeId}
         isDirty={isPaneDirty(pane)}
         canReorder={true}

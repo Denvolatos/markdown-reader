@@ -44,6 +44,9 @@ async function isInObsidianVault(filePath: string): Promise<boolean> {
 
 interface PaneCardProps {
   pane: PaneState;
+  /** 这一栏最近一次滚到的位置（0–1）。栏被重新创建（比如四宫格里挪了位置）时用它回到原处，
+   *  而不是 pane.scrollRatio 里打开文件那一刻的旧值 */
+  initialScrollRatio?: number;
   isActive: boolean;
   isDirty: boolean;
   canReorder: boolean;
@@ -299,6 +302,7 @@ function measureTextHeight(ta: HTMLTextAreaElement, text: string): number {
 
 export function PaneCard({
   pane,
+  initialScrollRatio,
   isActive,
   isDirty,
   canReorder,
@@ -354,9 +358,10 @@ export function PaneCard({
   /** 双击预览后要把光标放到的源文件行号（进入编辑模式后用掉） */
   const pendingCaretLineRef = useRef<number | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const scrollRatioRef = useRef<number>(pane.scrollRatio || 0);
+  const startRatio = initialScrollRatio ?? pane.scrollRatio ?? 0;
+  const scrollRatioRef = useRef<number>(startRatio || 0);
   const initialScrollPendingRef = useRef<number | null>(
-    pane.scrollRatio > 0 ? pane.scrollRatio : null,
+    startRatio > 0 ? startRatio : null,
   );
   const restoringRef = useRef<boolean>(false);
   const prevDocKeyRef = useRef<string | null>(null);
