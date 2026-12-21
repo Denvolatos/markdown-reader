@@ -19,7 +19,7 @@ export interface FileDropDeps {
   sidebarDragRef: MutableRefObject<{ kind: "mock"; name: string } | { kind: "real"; path: string } | null>;
   mockDragEndTimerRef: MutableRefObject<number | null>;
   setDropTarget: Dispatch<SetStateAction<DropTarget | null>>;
-  openRealFileInPane: (filePath: string, options?: { targetPaneId?: string; openInNewPane?: boolean; insertAfterPaneId?: string; heading?: string; pushHistory?: boolean }) => Promise<unknown>;
+  openRealFileInPane: (filePath: string, options?: { targetPaneId?: string; openInNewPane?: boolean; insertAfterPaneId?: string; insertBeforePaneId?: string; heading?: string; pushHistory?: boolean }) => Promise<unknown>;
   handleSelectMockFile: (name: string, openInNewPane: boolean, targetPaneId?: string) => Promise<unknown>;
   showToast: (msg: string) => void;
 }
@@ -50,15 +50,23 @@ export function useFileDrop({
           clientY >= rect.top &&
           clientY <= rect.bottom
         ) {
+          // 一栏分三块：前 1/4 在左边（上面）新开一栏，后 1/4 在右边（下面）新开一栏，中间在这一栏打开。
+          // 空栏整栏都算「在这一栏打开」
           const isEmptyPane = el.dataset.paneEmpty === "true";
-          const isNew = isEmptyPane
-            ? false
-            : dir === "row"
-              ? clientX > rect.left + rect.width * 0.65
-              : clientY > rect.top + rect.height * 0.65;
+          const frac =
+            dir === "row"
+              ? (clientX - rect.left) / Math.max(1, rect.width)
+              : (clientY - rect.top) / Math.max(1, rect.height);
+          const zone: DropTarget["zone"] = isEmptyPane
+            ? "here"
+            : frac < 0.25
+              ? "before"
+              : frac > 0.75
+                ? "new"
+                : "here";
           return {
             targetPaneId: el.dataset.paneId ?? null,
-            zone: isNew ? "new" : "here",
+            zone,
             dir,
           };
         }
@@ -134,6 +142,17 @@ export function useFileDrop({
         return;
       }
 
+      // 在左边（上面）新开：每个都插在目标栏前面，拖进来几个文件就按原顺序排在它左边
+      if (target.zone === "before") {
+        for (const p of validPaths) {
+          await openRealFileInPane(p, {
+            openInNewPane: true,
+            insertBeforePaneId: target.targetPaneId,
+          });
+        }
+        return;
+      }
+
       // target.zone === "new"
       let afterId = target.targetPaneId;
       for (const p of validPaths) {
@@ -183,7 +202,11 @@ export function useFileDrop({
         if (dragged.kind === "real") {
           await applyDroppedPathsRef.current([dragged.path], target);
         } else {
-          const isNew = target?.zone === "new" || !target?.targetPaneId;
+          // 示例文件（原型用）不分左右，新开一律放右边
+          const isNew =
+            target?.zone === "new" ||
+            target?.zone === "before" ||
+            !target?.targetPaneId;
           handleSelectMockFileRef.current(
             dragged.name,
             isNew,
@@ -252,7 +275,7 @@ export function useFileDrop({
       if (dragged.kind === "real") {
         void applyDroppedPaths([dragged.path], target);
       } else {
-        const isNew = target?.zone === "new";
+        const isNew = target?.zone === "new" || target?.zone === "before";
         handleSelectMockFile(dragged.name, isNew, paneId);
       }
     },

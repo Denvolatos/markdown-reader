@@ -23,7 +23,7 @@ import type {
 export interface StartupRestoreDeps {
   isDetachedWindow: boolean;
   loadRealDocument: (filePath: string) => Promise<RealDocument>;
-  openRealFileInPane: (filePath: string, options?: { targetPaneId?: string; openInNewPane?: boolean; insertAfterPaneId?: string; heading?: string; pushHistory?: boolean }) => Promise<unknown>;
+  openRealFileInPane: (filePath: string, options?: { targetPaneId?: string; openInNewPane?: boolean; insertAfterPaneId?: string; insertBeforePaneId?: string; heading?: string; pushHistory?: boolean }) => Promise<unknown>;
   panesRef: MutableRefObject<PaneState[]>;
   sizesRef: MutableRefObject<number[]>;
   activeIdRef: MutableRefObject<string>;

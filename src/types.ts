@@ -124,7 +124,8 @@ export interface PersistedWorkspace {
 
 export interface DropTarget {
   targetPaneId: string | null;
-  zone: "here" | "new" | "empty";
+  /** here：在这一栏打开；before / new：在这一栏的左边（上面）/ 右边（下面）新开一栏；empty：落在空白处 */
+  zone: "here" | "before" | "new" | "empty";
   dir: "row" | "col";
 }
 

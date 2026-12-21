@@ -873,18 +873,39 @@ body.reordering * {
   inset: 8px;
 }
 
+/* 提示框盖住对应的那 1/4（略宽一点，窄栏里字也放得下） */
 .drop-ov.new.row .z {
   top: 8px;
   bottom: 8px;
-  left: 55%;
+  left: 72%;
   right: 8px;
+}
+
+.drop-ov.before.row .z {
+  top: 8px;
+  bottom: 8px;
+  left: 8px;
+  right: 72%;
 }
 
 .drop-ov.new.col .z {
   left: 8px;
   right: 8px;
-  top: 55%;
+  top: 72%;
   bottom: 8px;
+}
+
+.drop-ov.before.col .z {
+  left: 8px;
+  right: 8px;
+  top: 8px;
+  bottom: 72%;
+}
+
+.drop-ov.new .z,
+.drop-ov.before .z {
+  padding: 0 6px;
+  text-align: center;
 }
 
 .empty.drop-hot {

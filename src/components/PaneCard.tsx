@@ -65,7 +65,7 @@ interface PaneCardProps {
   wikiClickMode: WikiClickMode;
   resolvedTheme: ResolvedTheme;
   pdfFollowTheme: boolean;
-  dropZone: "here" | "new" | null;
+  dropZone: "here" | "before" | "new" | null;
   dropDir: "row" | "col";
   onActivate: (paneId: string) => void;
   onHeadMouseDown: (e: React.MouseEvent<HTMLDivElement>, paneId: string) => void;
@@ -1038,9 +1038,13 @@ export function PaneCard({
           <div className="z">
             {dropZone === "here"
               ? "在这一栏打开"
-              : dropDir === "row"
-                ? "在右边新开一栏"
-                : "在下面新开一栏"}
+              : dropZone === "before"
+                ? dropDir === "row"
+                  ? "在左边新开一栏"
+                  : "在上面新开一栏"
+                : dropDir === "row"
+                  ? "在右边新开一栏"
+                  : "在下面新开一栏"}
           </div>
         </div>
       ) : (

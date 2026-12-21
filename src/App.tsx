@@ -318,6 +318,8 @@ export function App() {
         targetPaneId?: string;
         openInNewPane?: boolean;
         insertAfterPaneId?: string;
+        /** 新栏插在这一栏的前面（左边 / 上面）；和 insertAfterPaneId 同时给时以它为准 */
+        insertBeforePaneId?: string;
         heading?: string;
         pushHistory?: boolean;
       },
@@ -380,9 +382,17 @@ export function App() {
             draftContent: null,
             externalConflictContent: null,
           };
+          const beforeIdx = options?.insertBeforePaneId
+            ? prev.findIndex((p) => p.id === options.insertBeforePaneId)
+            : -1;
           const anchorId = options?.insertAfterPaneId ?? activeIdRef.current;
           const anchorIdx = prev.findIndex((p) => p.id === anchorId);
-          const insertAt = anchorIdx >= 0 ? anchorIdx + 1 : prev.length;
+          const insertAt =
+            beforeIdx >= 0
+              ? beforeIdx
+              : anchorIdx >= 0
+                ? anchorIdx + 1
+                : prev.length;
           const nextPanes = [...prev];
           nextPanes.splice(insertAt, 0, newPane);
 
