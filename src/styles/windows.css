@@ -436,6 +436,25 @@ html[data-platform="windows"] .settings select:hover {
   background: color-mix(in srgb, var(--card) 92%, var(--text) 8%);
 }
 
+/* 上面的普通按钮样式优先级更高，会把蓝色 / 红色按钮的底色盖成白色，配上白字就看不见字 */
+html[data-platform="windows"] .settings .sbtn.accent {
+  border-color: transparent;
+  background: var(--accent);
+}
+
+html[data-platform="windows"] .settings .sbtn.danger {
+  border-color: transparent;
+  background: #c42b1c;
+}
+
+html[data-platform="windows"] .settings .sbtn.accent:hover {
+  background: color-mix(in srgb, var(--accent) 90%, #000 10%);
+}
+
+html[data-platform="windows"] .settings .sbtn.danger:hover {
+  background: color-mix(in srgb, #c42b1c 90%, #000 10%);
+}
+
 html[data-platform="windows"] .settings .sseg {
   border-radius: 4px;
 }
