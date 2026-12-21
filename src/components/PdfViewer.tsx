@@ -11,6 +11,7 @@ import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { OutlineItem } from "../markdown/outline";
 import { loadPdfPosition, savePdfPosition } from "../store/settingsStore";
+import { attachTextSelection } from "./pdfTextSelection";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -130,6 +131,8 @@ export function PdfViewer({
   const canvasRefs = useRef<Record<number, HTMLCanvasElement | null>>({});
   const textLayerRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const textLayersRef = useRef<Array<{ cancel: () => void }>>([]);
+  /** 每页选字辅助的卸载函数（重画或关掉时调用） */
+  const selectionDisposersRef = useRef<Array<() => void>>([]);
   /** 缩放前鼠标所指的内容位置，缩放后据此调滚动条，让这一点留在鼠标下 */
   const zoomAnchorRef = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
   const zoomRef = useRef(1);
@@ -285,6 +288,7 @@ export function PdfViewer({
     let cancelled = false;
     renderTasksRef.current = [];
     textLayersRef.current = [];
+    selectionDisposersRef.current = [];
 
     const renderAll = async () => {
       const dpr = window.devicePixelRatio || 1;
@@ -324,6 +328,9 @@ export function PdfViewer({
             });
             textLayersRef.current.push(textLayer);
             await textLayer.render();
+            if (cancelled) return;
+            // 垫底板、接上选字和拷贝处理（照官方阅读器），拖选才不会乱跳
+            selectionDisposersRef.current.push(attachTextSelection(layerDiv));
           }
         } catch {
           // 缩放切换或卸载时可能取消渲染任务
@@ -351,6 +358,8 @@ export function PdfViewer({
         }
       }
       textLayersRef.current = [];
+      for (const dispose of selectionDisposersRef.current) dispose();
+      selectionDisposersRef.current = [];
     };
   }, [pdfDoc, numPages, renderZoom]);
 

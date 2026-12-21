@@ -159,3 +159,15 @@
     top: 0;
   }
 }
+
+/* 旋转过的页面（比如横版幻灯片存成「竖版 + 旋转 90°」）：文字层整层跟着转回来，
+ * 否则字块是竖着的，选中时显示成一根根竖条。摘自同一文件里 [data-main-rotation] 的规则。 */
+.textLayer[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.textLayer[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.textLayer[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
