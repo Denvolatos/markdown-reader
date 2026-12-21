@@ -554,6 +554,8 @@ export function App() {
   }, []);
 
   const resolvedTheme = resolveTheme(settings.theme, systemDark);
+  /** 跟随系统时不能把窗口外观锁死，否则读不到系统的深浅色变化 */
+  const followSystem = settings.theme === "auto";
 
   useEffect(() => {
     if (IS_WINDOWS) {
@@ -563,6 +565,7 @@ export function App() {
       void invoke<boolean>("set_liquid_glass", {
         enabled: resolvedTheme === "light" || resolvedTheme === "dark",
         resolvedTheme,
+        followSystem,
       })
         .then((on) => {
           document.documentElement.dataset.mica = on ? "on" : "off";
@@ -578,8 +581,9 @@ export function App() {
     void invoke("set_liquid_glass", {
       enabled: glassOn,
       resolvedTheme,
+      followSystem,
     }).catch(() => {});
-  }, [settings.liquidGlass, resolvedTheme]);
+  }, [settings.liquidGlass, resolvedTheme, followSystem]);
 
   const addEmptyPane = useCallback(() => {
     const newId = nextPaneId();

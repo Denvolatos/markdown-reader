@@ -835,6 +835,8 @@ export function useDevBridge({
         if (payload.action === "get_ui_state") {
           const win = document.querySelector<HTMLElement>(".window");
           const firstPane = document.querySelector<HTMLElement>(".pane");
+          // 窗口被挡住时 CSS 渐变会暂停，先走完再读颜色，否则读到的是切换前的旧值
+          firstPane?.getAnimations().forEach((a) => a.finish());
           hot.send("md-reader:test-res", {
             id: payload.id,
             ok: true,
@@ -847,6 +849,7 @@ export function useDevBridge({
               dataEyeTintAttr: win?.dataset.eyeTint ?? null,
               dataGlassAttr: win?.dataset.glass ?? null,
               bodyBg: window.getComputedStyle(document.body).backgroundColor,
+              docHidden: document.hidden,
               paneBg: firstPane
                 ? window.getComputedStyle(firstPane).backgroundColor
                 : null,

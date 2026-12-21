@@ -57,6 +57,8 @@ impl Default for DetachedWindowsState {
 struct AppearanceState {
     liquid_glass: AtomicBool,
     dark_theme: AtomicBool,
+    /// 主题设成「跟随系统」：窗口外观不锁定，交给系统
+    follow_system: AtomicBool,
 }
 
 impl Default for AppearanceState {
@@ -64,21 +66,35 @@ impl Default for AppearanceState {
         Self {
             liquid_glass: AtomicBool::new(true),
             dark_theme: AtomicBool::new(false),
+            follow_system: AtomicBool::new(true),
         }
     }
 }
 
+/// 窗口要用的外观。跟随系统时必须是 None：一旦锁成深色或浅色，网页里的
+/// prefers-color-scheme 也跟着被锁住，就再也读不到系统真实的深浅色了
+fn window_theme(dark_theme: bool, follow_system: bool) -> Option<tauri::Theme> {
+    if follow_system {
+        None
+    } else if dark_theme {
+        Some(tauri::Theme::Dark)
+    } else {
+        Some(tauri::Theme::Light)
+    }
+}
+
 /// 返回窗口背景效果是否真的打开了（Windows 上前端据此决定背景要不要透明）
-fn apply_window_appearance(win: &tauri::WebviewWindow, liquid_glass: bool, dark_theme: bool) -> bool {
+fn apply_window_appearance(
+    win: &tauri::WebviewWindow,
+    liquid_glass: bool,
+    dark_theme: bool,
+    follow_system: bool,
+) -> bool {
     // Windows 11：Mica 背景（淡淡透出桌面壁纸的颜色）。窗口主题跟着软件的深浅色走，Mica 才会配色一致。
     // Windows 10 没有 Mica，不开，前端保持实色背景。
     #[cfg(windows)]
     {
-        let _ = win.set_theme(Some(if dark_theme {
-            tauri::Theme::Dark
-        } else {
-            tauri::Theme::Light
-        }));
+        let _ = win.set_theme(window_theme(dark_theme, follow_system));
         let mica = liquid_glass && system::windows_build() >= 22000;
         if mica {
             let effects = tauri::window::EffectsBuilder::new()
@@ -92,11 +108,7 @@ fn apply_window_appearance(win: &tauri::WebviewWindow, liquid_glass: bool, dark_
     }
     #[cfg(target_os = "macos")]
     {
-        let _ = win.set_theme(Some(if dark_theme {
-            tauri::Theme::Dark
-        } else {
-            tauri::Theme::Light
-        }));
+        let _ = win.set_theme(window_theme(dark_theme, follow_system));
         if liquid_glass {
             let effects = tauri::window::EffectsBuilder::new()
                 .effects([
@@ -113,7 +125,7 @@ fn apply_window_appearance(win: &tauri::WebviewWindow, liquid_glass: bool, dark_
     }
     #[cfg(not(any(target_os = "macos", windows)))]
     {
-        let _ = (win, liquid_glass, dark_theme);
+        let _ = (win, liquid_glass, dark_theme, follow_system);
         false
     }
 }
@@ -125,13 +137,15 @@ fn set_liquid_glass(
     state: State<'_, AppearanceState>,
     enabled: bool,
     resolved_theme: String,
+    follow_system: bool,
 ) -> bool {
     let dark = resolved_theme == "dark";
     state.liquid_glass.store(enabled, Ordering::SeqCst);
     state.dark_theme.store(dark, Ordering::SeqCst);
+    state.follow_system.store(follow_system, Ordering::SeqCst);
     let mut applied = false;
     for win in app.webview_windows().values() {
-        applied |= apply_window_appearance(win, enabled, dark);
+        applied |= apply_window_appearance(win, enabled, dark, follow_system);
     }
     applied
 }
@@ -216,6 +230,7 @@ async fn detach_pane_to_window(
                 &win,
                 appearance.liquid_glass.load(Ordering::SeqCst),
                 appearance.dark_theme.load(Ordering::SeqCst),
+                appearance.follow_system.load(Ordering::SeqCst),
             );
             #[cfg(windows)]
             {
@@ -554,7 +569,8 @@ pub fn run() {
             });
 
             if let Some(main_win) = app.get_webview_window("main") {
-                apply_window_appearance(&main_win, true, false);
+                // 设置还没读到，先跟系统走，读到后前端会再设一次
+                apply_window_appearance(&main_win, true, false, true);
                 // Windows：顶栏自绘，菜单文字画在顶栏里，系统自带的菜单条藏起来（快捷键照常有效）。
                 // 窗口在配置里先不显示：要是带着菜单显示过一次，藏掉后那条菜单会作为残影
                 // 留在透明背景下面，所以藏好菜单再显示
