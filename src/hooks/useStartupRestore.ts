@@ -6,10 +6,11 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { useEffect } from "react";
 import { nextPaneId, reservePaneId, type DetachedPaneInit } from "../app/helpers";
+import { IS_WINDOWS } from "../app/platform";
 import { MOCK_FILES } from "../data/mockData";
 import { detectFileType } from "../fs/fileTypes";
 import { scanFolder } from "../fs/folderScanner";
-import { basename, parentDirName } from "../markdown/pathUtils";
+import { basename, isSameWindowsPath, parentDirName } from "../markdown/pathUtils";
 import { loadPersistedState } from "../store/settingsStore";
 import type {
   AppSettings,
@@ -307,6 +308,16 @@ export function useStartupRestore({
         const coldPaths = await invoke<string[]>("take_opened_files");
         if (!disposed && Array.isArray(coldPaths) && coldPaths.length > 0) {
           const target = coldPaths[coldPaths.length - 1];
+          // Windows：更新重启时会带着上次双击的文件再启动一次；恢复的栏里已经有它，就切过去，不再开一栏
+          const openedPane = IS_WINDOWS
+            ? restoredPanes?.find((p) => p.doc && isSameWindowsPath(p.doc.path, target))
+            : undefined;
+          if (openedPane) {
+            activeIdRef.current = openedPane.id;
+            setActiveId(openedPane.id);
+            setWorkspaceLoaded(true);
+            return;
+          }
           const shouldNewPane =
             loaded.doubleClickBehavior === "new_pane" &&
             (restoredPanes

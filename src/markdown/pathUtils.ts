@@ -3,6 +3,11 @@ export function normPath(p: string): string {
   return p.replace(/\\/g, "/");
 }
 
+/** Windows 路径不分大小写，正反斜杠也算同一个 */
+export function isSameWindowsPath(a: string, b: string): boolean {
+  return normPath(a).toLowerCase() === normPath(b).toLowerCase();
+}
+
 /** 盘符开头（D:/…）算绝对路径 */
 const DRIVE_RE = /^[A-Za-z]:(?=\/|$)/;
 
