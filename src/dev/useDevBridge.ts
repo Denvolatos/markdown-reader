@@ -3,6 +3,7 @@
  * 外部通过 POST http://localhost:1420/__dev_test 发命令（见 vite.config.ts），
  * 这里在页面里执行并把界面状态回传。
  */
+import type { AppUpdateController } from "../hooks/useAppUpdate";
 import { invoke } from "@tauri-apps/api/core";
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
 import { useEffect } from "react";
@@ -71,6 +72,7 @@ export interface DevBridgeSnapshot {
   discardPaneEdit: (paneId: string) => void;
   resolveConflict: (paneId: string, choice: "external" | "keep") => Promise<unknown>;
   handleUnsavedChoice: (choice: UnsavedChoice) => void;
+  appUpdate: AppUpdateController;
 }
 
 export interface DevBridgeDeps {
@@ -104,6 +106,31 @@ export function useDevBridge({
   setSizes,
   setSidebarHidden,
 }: DevBridgeDeps): void {
+  // 拆出来的独立窗口只认一个指令：让自己变成「有未保存的修改」，其余指令都由主窗口处理
+  useEffect(() => {
+    if (!import.meta.env.DEV || !import.meta.hot || !isDetachedWindow) return;
+    const hot = import.meta.hot;
+    const handler = async (payload: { id: string; cmd?: Record<string, unknown> }) => {
+      if (payload.cmd?.op !== "detached_set_draft") return;
+      const snap = devBridgeRef.current;
+      const pane = snap?.panes[0];
+      if (snap && pane) {
+        await snap.setPaneMode(pane.id, "edit");
+        await new Promise((r) => window.setTimeout(r, 150));
+        snap.handleChangeDraft(pane.id, String(payload.cmd.content ?? ""));
+        await new Promise((r) => window.setTimeout(r, 150));
+      }
+      const after = devBridgeRef.current?.panes[0];
+      hot.send("md-reader:test-res", {
+        id: payload.id,
+        ok: true,
+        data: { name: after?.doc?.name ?? null, dirty: !!after && isPaneDirty(after) },
+      });
+    };
+    hot.on("md-reader:test-cmd", handler);
+    return () => hot.off("md-reader:test-cmd", handler);
+  }, [devBridgeRef, isDetachedWindow]);
+
   useEffect(() => {
     if (!import.meta.env.DEV || !import.meta.hot || isDetachedWindow) return;
     const hot = import.meta.hot;
@@ -125,6 +152,7 @@ export function useDevBridge({
         if (payload.action === "multipane_cmd") {
           const cmd = payload.cmd ?? {};
           const op = String(cmd.op ?? "");
+          if (op === "detached_set_draft") return;
           let resolvedTarget: DropTarget | null = null;
           let dragMidState: {
             hasDraggingPane: boolean;
@@ -489,6 +517,11 @@ export function useDevBridge({
             const act = String(cmd.menuAction ?? "");
             if (act) snap?.dispatchAction(act);
             await new Promise((r) => window.setTimeout(r, 80));
+          } else if (op === "app_update") {
+            // 软件内更新：check 查新版本，install 下载并安装（不等它做完，用 get_ui_state 看进度）
+            if (cmd.kind === "check") await snap?.appUpdate.checkNow();
+            else if (cmd.kind === "install") void snap?.appUpdate.install();
+            await new Promise((r) => window.setTimeout(r, 80));
           } else if (op === "click_sidebar_file") {
             const targetName = String(cmd.filename ?? "");
             const metaKey = Boolean(cmd.metaKey);
@@ -841,6 +874,7 @@ export function useDevBridge({
             id: payload.id,
             ok: true,
             data: {
+              toast: document.querySelector(".toast.show")?.textContent ?? null,
               workspaceLoaded: snap?.workspaceLoaded ?? false,
               settings: snap?.settings,
               fontSize: snap?.fontSize,
@@ -850,6 +884,7 @@ export function useDevBridge({
               dataGlassAttr: win?.dataset.glass ?? null,
               bodyBg: window.getComputedStyle(document.body).backgroundColor,
               docHidden: document.hidden,
+              updateState: devBridgeRef.current?.appUpdate.state ?? null,
               paneBg: firstPane
                 ? window.getComputedStyle(firstPane).backgroundColor
                 : null,
