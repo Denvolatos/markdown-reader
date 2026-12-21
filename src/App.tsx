@@ -20,6 +20,7 @@ import { OutlinePanel } from "./components/OutlinePanel";
 import { PaneCard } from "./components/PaneCard";
 import { QuickOpenModal } from "./components/QuickOpenModal";
 import { SettingsModal } from "./components/SettingsModal";
+import { useAppUpdate } from "./hooks/useAppUpdate";
 import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { UnsavedModal } from "./components/UnsavedModal";
@@ -1676,6 +1677,19 @@ export function App() {
   const guardAllDirtyRef = useRef(guardAllDirty);
   guardAllDirtyRef.current = guardAllDirty;
 
+  // 软件内更新：装之前要知道每个窗口有没有未保存的修改，所以各窗口都把状态报给 Rust
+  const hasDirtyPane = panes.some(isPaneDirty);
+  useEffect(() => {
+    void invoke("set_window_dirty", { dirty: hasDirtyPane }).catch(() => {});
+  }, [hasDirtyPane]);
+
+  const appUpdate = useAppUpdate({
+    autoCheck:
+      settingsLoaded && settings.autoCheckUpdate && !isDetachedWindow && !import.meta.env.DEV,
+    guardAllDirty,
+    showToast,
+  });
+
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | null = null;
@@ -1746,6 +1760,7 @@ export function App() {
     setSettingsOpen,
     handleChangeDraft,
     savePaneEdit,
+    appUpdate,
     discardPaneEdit,
     resolveConflict,
     handleUnsavedChoice,
@@ -2128,6 +2143,7 @@ export function App() {
         onUpdateSettings={updateSettings}
         onClose={() => setSettingsOpen(false)}
         onShowToast={showToast}
+        appUpdate={appUpdate}
         recentCount={recentFiles.length}
         onClearRecent={() => {
           clearRecentFiles();
@@ -2171,6 +2187,26 @@ export function App() {
               <div className="drag-card-detach-bar">↗ 松手拆成独立窗口</div>
             )
           )}
+        </div>
+      )}
+
+      {appUpdate.noticeVersion && (
+        <div className="update-note" role="status">
+          <span>有新版本 {appUpdate.noticeVersion}</span>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              setSettingsSection("about");
+              setSettingsOpen(true);
+              void appUpdate.install();
+            }}
+          >
+            更新
+          </button>
+          <button type="button" onClick={appUpdate.dismissNotice}>
+            以后再说
+          </button>
         </div>
       )}
 

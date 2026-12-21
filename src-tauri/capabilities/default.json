@@ -20,6 +20,8 @@
     },
     "dialog:default",
     "store:default",
+    "updater:default",
+    "process:allow-restart",
     {
       "identifier": "fs:allow-read-text-file",
       "allow": [

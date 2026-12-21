@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   recentLimit: 10,
   autoRefresh: true,
   restoreOnLaunch: true,
+  autoCheckUpdate: true,
   doubleClickBehavior: "new_pane",
   sidebarFilterSupported: true,
   enableMd: true,

@@ -2199,6 +2199,46 @@ body.reordering * {
   opacity: 1;
 }
 
+/* ========== 有新版本的提示 ========== */
+.update-note {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  z-index: 50;
+}
+
+.update-note button {
+  border: none;
+  border-radius: 9px;
+  padding: 6px 12px;
+  background: var(--hover);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.update-note button.primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.settings .update-notes {
+  white-space: pre-wrap;
+  padding: 0 0 12px;
+}
+
 /* ========== 快速跳转面板（⌘P） ========== */
 .quick-open-backdrop {
   position: fixed;

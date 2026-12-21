@@ -3,6 +3,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import type { AppUpdateController } from "../hooks/useAppUpdate";
 import { clampFontSize, DEFAULT_SETTINGS } from "../store/settingsStore";
 import {
   AppSettings,
@@ -22,8 +23,6 @@ const EYE_TINTS: Array<{ id: EyeTint; label: string; color: string }> = [
 ];
 
 const REPO_URL = "https://github.com/Denvolatos/markdown-reader";
-const LATEST_RELEASE_API =
-  "https://api.github.com/repos/Denvolatos/markdown-reader/releases/latest";
 
 interface SettingsModalProps {
   open: boolean;
@@ -34,6 +33,7 @@ interface SettingsModalProps {
   onShowToast: (msg: string) => void;
   recentCount: number;
   onClearRecent: () => void;
+  appUpdate: AppUpdateController;
 }
 
 interface Row {
@@ -58,13 +58,6 @@ interface SystemInfo {
   arch: string;
   chip: string;
 }
-
-type UpdateState =
-  | { kind: "idle" }
-  | { kind: "checking" }
-  | { kind: "latest" }
-  | { kind: "new"; version: string; url: string }
-  | { kind: "error"; msg: string };
 
 const SECTIONS: Array<{ id: SettingsSectionId; label: string; icon: ReactNode; sepBefore?: boolean }> = [
   {
@@ -204,19 +197,6 @@ const OPEN_SOURCE: Array<[string, string, string]> = [
   ["DOMPurify", "内容安全过滤", "https://github.com/cure53/DOMPurify"],
 ];
 
-/** 比较 "0.5.1" 与 "v0.6.0"：b 比 a 新时返回 true */
-function isNewer(current: string, latest: string): boolean {
-  const parse = (v: string) =>
-    v.replace(/^v/i, "").split(/[.-]/).map((x) => parseInt(x, 10) || 0);
-  const a = parse(current);
-  const b = parse(latest);
-  for (let i = 0; i < Math.max(a.length, b.length, 3); i += 1) {
-    const d = (b[i] ?? 0) - (a[i] ?? 0);
-    if (d !== 0) return d > 0;
-  }
-  return false;
-}
-
 function Switch({ on, label, onToggle }: { on: boolean; label: string; onToggle: () => void }) {
   return (
     <button
@@ -277,6 +257,7 @@ export function SettingsModal({
   onShowToast,
   recentCount,
   onClearRecent,
+  appUpdate,
 }: SettingsModalProps) {
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(initialSection);
   const [query, setQuery] = useState("");
@@ -284,7 +265,6 @@ export function SettingsModal({
   const [version, setVersion] = useState("");
   const [defaultStatus, setDefaultStatus] = useState<DefaultAppStatus | null>(null);
   const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
-  const [update, setUpdate] = useState<UpdateState>({ kind: "idle" });
   const [confirmReset, setConfirmReset] = useState(false);
 
   const refreshDefaultStatus = useCallback(() => {
@@ -317,32 +297,6 @@ export function SettingsModal({
       onShowToast(IS_WINDOWS ? "已打开系统设置，请在里面选择 .md 的默认应用" : "已设为 .md 文件的默认打开程序");
     } catch (err) {
       onShowToast(`设置失败：${String(err)}`);
-    }
-  };
-
-  const checkUpdate = async () => {
-    setUpdate({ kind: "checking" });
-    try {
-      const res = await fetch(LATEST_RELEASE_API, {
-        headers: { Accept: "application/vnd.github+json" },
-      });
-      if (!res.ok) throw new Error(`GitHub 返回 ${res.status}`);
-      const data = (await res.json()) as { tag_name?: string; html_url?: string };
-      const tag = data.tag_name ?? "";
-      if (tag && version && isNewer(version, tag)) {
-        setUpdate({
-          kind: "new",
-          version: tag.replace(/^v/i, ""),
-          url: data.html_url ?? `${REPO_URL}/releases/latest`,
-        });
-      } else {
-        setUpdate({ kind: "latest" });
-      }
-    } catch (err) {
-      setUpdate({
-        kind: "error",
-        msg: err instanceof Error ? err.message : String(err),
-      });
     }
   };
 
@@ -860,20 +814,50 @@ export function SettingsModal({
     );
   };
 
+  const { state: update } = appUpdate;
+  const updateBusy =
+    update.kind === "checking" || update.kind === "downloading" || update.kind === "installing";
+
   const updateLine = () => {
     switch (update.kind) {
       case "checking":
         return <span className="dim">正在检查…</span>;
       case "latest":
         return <span className="ok-badge">✓ 已是最新版本</span>;
-      case "new":
+      case "available":
         return (
-          <button type="button" className="sbtn accent" onClick={() => open_(update.url)}>
-            下载 {update.version}
+          <button type="button" className="sbtn accent" onClick={() => void appUpdate.install()}>
+            更新到 {update.version}
           </button>
         );
+      case "downloading":
+        return (
+          <span className="dim">
+            正在下载 {update.version}
+            {update.percent === null ? "…" : ` ${update.percent}%`}
+          </span>
+        );
+      case "ready":
+        return (
+          <button type="button" className="sbtn accent" onClick={() => void appUpdate.install()}>
+            安装 {update.version} 并重启
+          </button>
+        );
+      case "installing":
+        return <span className="dim">正在安装，马上重启…</span>;
       case "error":
-        return <span className="dim">检查失败：{update.msg}</span>;
+        return (
+          <>
+            <span className="dim">{update.msg}</span>
+            <button
+              type="button"
+              className="sbtn"
+              onClick={() => open_(`${REPO_URL}/releases/latest`)}
+            >
+              去网页下载
+            </button>
+          </>
+        );
       default:
         return null;
     }
@@ -895,21 +879,36 @@ export function SettingsModal({
       <div className="rw">
         <div className="tx">
           <div className="nm">检查更新</div>
-          <div className="ds">去 GitHub 看看有没有新版本。有的话点按钮下载安装包，覆盖安装即可。</div>
+          <div className="ds">有新版本时直接在这里下载安装，装好后软件会自动重启。</div>
         </div>
         <div className="step">
           {updateLine()}
-          {update.kind !== "new" && (
+          {update.kind !== "available" && update.kind !== "ready" && (
             <button
               type="button"
               className="sbtn"
-              disabled={update.kind === "checking"}
-              onClick={() => void checkUpdate()}
+              disabled={updateBusy}
+              onClick={() => void appUpdate.checkNow()}
             >
               检查
             </button>
           )}
         </div>
+      </div>
+      {update.kind === "available" && update.notes && (
+        <div className="ds update-notes">{update.notes}</div>
+      )}
+
+      <div className="rw">
+        <div className="tx">
+          <div className="nm">自动检查更新</div>
+          <div className="ds">每次启动时查一下，有新版本会提示，不会自己安装。</div>
+        </div>
+        <Switch
+          on={settings.autoCheckUpdate}
+          label="自动检查更新"
+          onToggle={() => set({ autoCheckUpdate: !settings.autoCheckUpdate })}
+        />
       </div>
 
       <div className="rw">

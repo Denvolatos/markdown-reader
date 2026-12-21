@@ -3,7 +3,7 @@ mod system;
 
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::{self, OpenOptions},
     io::Write,
     path::{Component, Path},
@@ -69,6 +69,39 @@ impl Default for AppearanceState {
             follow_system: AtomicBool::new(true),
         }
     }
+}
+
+/// 哪些窗口里有未保存的修改。软件内更新会退出整个程序，装之前要确认所有窗口都存好了
+#[derive(Default)]
+struct DirtyWindowsState {
+    labels: Mutex<HashSet<String>>,
+}
+
+#[tauri::command]
+fn set_window_dirty(
+    window: tauri::WebviewWindow,
+    state: State<'_, DirtyWindowsState>,
+    dirty: bool,
+) {
+    let mut guard = state.labels.lock().expect("dirty windows mutex poisoned");
+    if dirty {
+        guard.insert(window.label().to_string());
+    } else {
+        guard.remove(window.label());
+    }
+}
+
+/// 除了发起调用的窗口，还有没有别的窗口留着未保存的修改（已经关掉的窗口不算）
+#[tauri::command]
+fn other_windows_dirty(
+    window: tauri::WebviewWindow,
+    state: State<'_, DirtyWindowsState>,
+) -> bool {
+    let guard = state.labels.lock().expect("dirty windows mutex poisoned");
+    window
+        .webview_windows()
+        .keys()
+        .any(|label| label != window.label() && guard.contains(label))
 }
 
 /// 窗口要用的外观。跟随系统时必须是 None：一旦锁成深色或浅色，网页里的
@@ -556,10 +589,13 @@ pub fn run() {
         .manage(OpenedFilesState::default())
         .manage(DetachedWindowsState::default())
         .manage(AppearanceState::default())
+        .manage(DirtyWindowsState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let (app_menu, handles) = menu::build_app_menu(app.handle())?;
             app.set_menu(app_menu)?;
@@ -609,6 +645,8 @@ pub fn run() {
             hide_window,
             print_window,
             set_liquid_glass,
+            set_window_dirty,
+            other_windows_dirty,
             menu::sync_menu_state,
             menu::popup_menu,
             menu::update_recent_menu,

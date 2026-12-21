@@ -46,6 +46,7 @@ export interface AppSettings {
   recentLimit: number;
   autoRefresh: boolean;
   restoreOnLaunch: boolean;
+  autoCheckUpdate: boolean;
   doubleClickBehavior: DoubleClickBehavior;
   sidebarFilterSupported: boolean;
   enableMd: boolean;
